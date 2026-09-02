@@ -146,6 +146,41 @@ event-driven unlock that already has a clean on/off API.
 
 **12 groups covering 20 apples.** These become the 12 NPC unlock items.
 
+**Re-verified from the scene data rather than from names.** Every `AppleGroup` and
+`AppleGroupEvent` was resolved to the `AppleGroupId` asset it actually points at,
+and the table above came back exactly right: twelve groups, twelve distinct ids,
+each driven by the trigger listed. Separately, walking the parent chain of all 100
+`Apple` components in `level3` found exactly **20** inside an `AppleGroup` content
+subtree, matching `Locations.py` apple for apple. `GodAppleGroup` really is the
+`God` NPC in the Farm and not the `Dentist`, who is a separate NPC in the same
+scene with no group of its own.
+
+**Apples with a prerequisite that is not an AppleGroup.** Some NPCs gate a single
+apple without going through the group system at all, so the apple is an ordinary
+location with no unlock item. Two confirmed, identified by world position, since
+apples live in `level3` while the NPCs live in the area scenes:
+
+| Apple | Save id | Region | Gated by |
+|---|---:|---|---|
+| `Apple #026` | 92 | Farm | The `Dentist`, whose dialogue opens `CupboardDoor` (24m away, six times nearer than any other apple) |
+| `Apple #005` | 85 | City | `Doctor Evil` and the `RunningBuildingSequence` (77m; also the nearest apple to the sequencer) |
+
+For Archipelago logic this changes nothing: both are in-region activities with no
+cross-region prerequisite, which is exactly the case §2.6 already covers. Neither
+apple is missing from the location table, and neither needs an item.
+
+**What does need checking is persistence, and one of them looks wrong.** The
+Dentist writes no save entry at all, so a reload makes the dentist talkable again
+and the cupboard reopenable, which is safe. `Doctor Evil` is the opposite: its
+dialogue *does* set a `BoolSaveEntry` and swaps itself for a `Doctor Evil
+(Grieving)` variant, while `RunningBuildingSequence.phase` is a plain `public int`
+reset to zero by `Start()` on every load. If reaching the apple needs the building
+past phase 0, and only Doctor Evil can advance it, then reloading between the
+conversation and the apple strands `Apple #005` permanently. That is the same
+failure class as the grate bug in §1.8, and it is unproven rather than confirmed:
+what advances `phase`, and whether the apple is really behind it, has to be settled
+in Phase 0 with the game running. **Do not close Phase 0 without answering it.**
+
 The completed save file also confirms a matching set of persisted quest booleans
 (`CrystalsFinished`, `AppleJackpotWon`, `GorgeRaceWon`, `thrilHunterDead`,
 `WizardDefeatedSave`, `GotJailed`, `GodTalkedTo`, `MetalHorseRaceWon`, `HorseboyDead`,
@@ -432,6 +467,49 @@ know which file to load until a connection has succeeded at least once. The mod 
 gates "Continue"/"New Game" behind a bound identity: before the first successful connect
 of a session the connect panel is shown and gameplay entry is blocked. After binding, a
 later disconnect does *not* unbind, and offline play continues against the bound save.
+
+### 2.8 Game mode, DeathLink and amnesty
+
+`PlayerDamage.OnCollisionEnter` only kills the player when `GameModeSaveEntry` is
+`Classic`, `ClassicPlus` or `ClassicPlusPlus`. In `HorseRiding` mode collisions do
+nothing at all. **DeathLink therefore requires a Classic mode**, and the two options
+are tied together rather than left to trip over each other:
+
+| `death_link` | What the mode picker does |
+|---|---|
+| on | Skipped. The run is set to `Classic` and saved. |
+| off | Shown, offering **Horse Riding** and **Classic** only. |
+
+The Plus variants are dropped from the picker because their extra rules are
+orthogonal to the randomiser and untested against it, not because they would break.
+Nothing stops a future option from putting them back.
+
+**DeathLink amnesty** (`death_link_amnesty`, default `0`) is a tolerance on outgoing
+deaths only. The mod counts deaths since the last broadcast; when that count exceeds
+the amnesty the death is sent and the counter resets. At `0` every death is sent. At
+`3` three deaths are free and the fourth goes out.
+
+**Deaths received never touch the counter**, which is both the fair reading of
+"your own deaths" and half of the loop prevention. The other half is that an
+incoming DeathLink is applied with a flag set that refuses to send, and the client
+library already drops the echo of the last death this client broadcast. So a death
+can travel outward or inward but never both.
+
+The counter lives in the save sidecar, so it survives a relaunch rather than quietly
+handing back free deaths every session.
+
+### 2.9 Apple artwork
+
+The apples are billboarded sprites drawn from a single `Texture2D` named `Apple`
+(1280x1025, with transparency) in `sharedassets1.assets`. Replacing them is a sprite
+swap and nothing more, so the mod ships an Archipelago-branded apple and loads it at
+runtime from beside the plugin. Nothing under `Horse Riding Classic_Data` is
+modified, so §5's promise about Steam file verification still holds.
+
+A replacement of any resolution keeps the same on-screen size, because
+pixels-per-unit is scaled by the width ratio. Only sprites named `Apple` are
+touched, so a mismatched image cannot silently repaint something else.
+`tools/export_apple_texture.py` writes the original out for editing.
 
 ---
 
@@ -803,7 +881,17 @@ class FactoryAccess(Range):
     display_name = "Factory Access"; range_start = 0; range_end = 99; default = 80
 ```
 
-Plus conventional `death_link`.
+Plus conventional `death_link`, and:
+
+```python
+class DeathLinkAmnesty(Range):
+    """How many of your own deaths pass before one is broadcast (§2.8)."""
+    display_name = "Death Link Amnesty"; range_start = 0; range_end = 30; default = 0
+```
+
+`death_link_amnesty` is sent in slot data whether or not `death_link` is on, so the
+mod never has to invent a default. Turning `death_link` on forces the run into
+Classic mode and skips the mode picker (§2.8).
 
 `include_horses` must be **silently ignored** (not an error) when
 `goal_condition == apples_received`, per the spec. It affects only the goal, since the cages
@@ -1132,19 +1220,31 @@ Install BepInEx 5.4.23.3 x64 and confirm it loads on this Unity 6 build and writ
 **Every later phase depends on these four answers.** Also confirm the gate-to-region
 adjacency from §1.4 with a quick in-game look.
 
-**Phase 1: generated data.** Turn the extraction scripts used to write this plan into a
-committed `tools/extract.py` that emits both `AppleTable.cs` and the APWorld's
-`Locations.py` from the game files. Single source of truth, regenerable when the game
-updates. (Method in Appendix C.)
+**Phase 1: generated data. Done.** `tools/gen_apple_table.py` emits
+`mod/.../Data/AppleTable.cs` from the APWorld's own `Locations.py` and `Items.py`, so
+the two halves of the project cannot disagree about an id. The APWorld side stays the
+single source of truth; the direction is deliberate, because `Locations.py` is the
+table that was verified against both the scene files and a completed save.
+`tools/export_apple_texture.py` pulls the apple artwork out of the game files for
+editing (§2.9).
 
-**Phase 2: offline mod.** All Harmony patches, `ApState`, save isolation and HUD, driven by
-a local debug panel that fakes item grants. No networking. This is where the gameplay
-inversion of §2.3 gets proven.
+**Phases 2 and 3: written, not yet run.** The plugin exists in
+`mod/HorseRidingClassic.Archipelago/` and compiles clean against the real game
+assemblies, BepInEx 5.4.21 and Archipelago.MultiClient.Net 6.7.1. Everything in §3 is
+implemented: the collect/receive inversion, the four gates, NPC group AND-gating, the
+Tooth Sharpener, the rebel martyr, the grate rebinding, save isolation, the sidecar,
+the reconcile handshake, reconnect with backoff, DeathLink with amnesty, the mode
+lock, the connect panel and the HUD.
 
-**Phase 3: networking.** `ArchipelagoClient`, item queue, check sending, connect UI, and
-the §3.4 machinery: binding, the reconcile handshake, the sidecar, reconnect with backoff.
-Test the handshake against a deliberately desynced sidecar in both directions (`S \ L` and
-`L \ S`) before trusting it in a real run.
+**None of it has been run in the game, and compiling is not evidence that it works.**
+Phase 0 still gates everything. What compilation does prove is narrow but real: every
+type, method and private field the patches reach for exists with the signature assumed
+here. `PatchSanity.Verify` re-checks the same list at startup and refuses to patch with
+a plain-language list of what moved, so a game update reports itself instead of
+throwing from inside Harmony.
+
+Test the handshake against a deliberately desynced sidecar in both directions
+(`S \ L` and `L \ S`) before trusting it in a real run.
 
 **Phase 4: APWorld. Done.** Implemented in `worlds/horse_riding_classic/` and verified
 against a real Archipelago install rather than a stub. What was checked:
@@ -1170,7 +1270,15 @@ moves across all of it. **Explicitly test the grate
 reload case from §1.8**: talk to the rebel, quit to menu, reload, and confirm the grate
 is still open and the golden apple still reachable.
 
-**Phase 6: packaging and docs.**
+Add to the Phase 5 matrix, for the options added after the first draft: a DeathLink
+seed with `death_link_amnesty: 0` and one with `3`, checking that the counter only
+moves on your own deaths and that two clients pointed at each other do not ping-pong;
+and confirming the mode picker offers exactly Horse Riding and Classic with DeathLink
+off, and is skipped entirely with it on.
+
+**Phase 6: packaging and docs.** `tools/package_mod.py` builds Release and writes
+`build/HorseRidingClassic-Archipelago-vX.Y.Z.zip` in the §5 layout, with the README
+and the apple artwork included.
 
 ---
 
@@ -1188,6 +1296,9 @@ is still open and the golden apple still reachable.
 | Player lowers `apple_goal_requirement` and leaves access defaults, producing an unsatisfiable seed | High without validation | §4.6 Rule 1, with an error naming the offending option |
 | Eight of twelve apple groups do not restore after reload in vanilla (§1.5) | Medium | Mod keeps its own persisted `questCompleted` set (§2.6), which repairs this as a side effect |
 | Pool size vs. goal requirement | n/a | Resolved by making the cages unconditional locations (§2.5) |
+| `Apple #005` (id 85) stranded by reloading after Doctor Evil, since `RunningBuildingSequence.phase` is not a save entry (§1.5) | **Unknown, and cheap to be wrong about** | Settle it in Phase 0. If confirmed, the fix is the same shape as the grate: persist the phase, or re-enable whatever advances it |
+| DeathLink loop between two clients | Low | Incoming deaths are applied behind a flag that refuses to send, they never touch the amnesty counter, and the client library drops the echo of the last death sent (§2.8) |
+| A game update renames a patched method or private field | Low | `PatchSanity.Verify` lists everything that moved and skips patching rather than half-patching |
 
 ---
 

@@ -325,6 +325,10 @@ class HorseRidingClassicWorld(World):
             "city_access": options.city_access.value,
             "factory_access": options.factory_access.value,
             "death_link": bool(options.death_link),
+            # Sent even when death_link is off, so the mod never has to guess a
+            # default, and so turning DeathLink on from the server side later
+            # still finds an amnesty value it can trust.
+            "death_link_amnesty": options.death_link_amnesty.value,
             # The plugin's generated AppleTable derives ids the same way, but
             # sending the base makes a mismatch loud instead of silent.
             "location_base_id": BASE_ID,

@@ -1,0 +1,69 @@
+using System.Collections.Generic;
+using Newtonsoft.Json;
+
+namespace HorseRidingClassic.Archipelago
+{
+    /// <summary>
+    /// The mod's own record alongside each AP save, as Save1.apmeta.json.
+    /// </summary>
+    /// <remarks>
+    /// Note what is absent: received items. Received state is rebuilt from the
+    /// server on every connect, so there is no local number that can disagree
+    /// with the room (PLAN.md section 3.4.1). What is here is either the mod's
+    /// view of checked locations, which the reconcile handshake makes agree with
+    /// the server, or state the server has no opinion about at all.
+    /// </remarks>
+    public class ApSidecar
+    {
+        [JsonProperty("identity")]
+        public ApIdentity Identity = new ApIdentity();
+
+        /// <summary>Display only, never a key. See ApIdentity.</summary>
+        [JsonProperty("slotName")]
+        public string SlotName = string.Empty;
+
+        /// <summary>Slot data as received, so offline play is gated correctly.</summary>
+        [JsonProperty("options")]
+        public SlotOptions Options = new SlotOptions();
+
+        /// <summary>AP location ids the mod believes the server has recorded.</summary>
+        [JsonProperty("checkedLocations")]
+        public HashSet<long> CheckedLocations = new HashSet<long>();
+
+        /// <summary>
+        /// Checked but not yet acknowledged. This is the offline queue: there is
+        /// no second one to keep coherent (PLAN.md section 3.4.4).
+        /// </summary>
+        [JsonProperty("unsentLocations")]
+        public HashSet<long> UnsentLocations = new HashSet<long>();
+
+        /// <summary>AppleGroup GameObject names whose quest is done (section 2.6).</summary>
+        [JsonProperty("questCompleted")]
+        public HashSet<string> QuestCompleted = new HashSet<string>();
+
+        [JsonProperty("goldenAppleTaken")]
+        public bool GoldenAppleTaken;
+
+        /// <summary>
+        /// Deaths since the last DeathLink was sent. Compared against
+        /// death_link_amnesty; deaths caused by an incoming DeathLink never
+        /// touch it.
+        /// </summary>
+        [JsonProperty("deathsSinceLastSend")]
+        public int DeathsSinceLastSend;
+
+        [JsonIgnore]
+        public bool HasAnyChecks
+        {
+            get { return CheckedLocations.Count > 0 || UnsentLocations.Count > 0; }
+        }
+
+        /// <summary>Everything the mod thinks is checked, sent or not. "L" in section 3.4.3.</summary>
+        public HashSet<long> AllKnownChecks()
+        {
+            var all = new HashSet<long>(CheckedLocations);
+            all.UnionWith(UnsentLocations);
+            return all;
+        }
+    }
+}

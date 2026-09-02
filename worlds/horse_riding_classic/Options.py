@@ -88,6 +88,24 @@ class FactoryAccess(Range):
     default = 80
 
 
+class DeathLinkAmnesty(Range):
+    """How many of your own deaths pass before one is broadcast.
+
+    0, the default, sends a DeathLink on every death. 3 lets you die three times
+    for free and broadcasts the fourth, then starts counting again. Deaths handed
+    to you by someone else never count against it, so a DeathLink you received
+    cannot spend one of your free deaths and cannot bounce back out.
+
+    Note that death_link forces the run into Classic mode: Horse Riding mode has
+    no death to link (PLAN.md section 2.8).
+    """
+
+    display_name = "Death Link Amnesty"
+    range_start = 0
+    range_end = 30
+    default = 0
+
+
 @dataclass
 class HorseRidingClassicOptions(PerGameCommonOptions):
     goal_condition: GoalCondition
@@ -98,3 +116,4 @@ class HorseRidingClassicOptions(PerGameCommonOptions):
     city_access: CityAccess
     factory_access: FactoryAccess
     death_link: DeathLink
+    death_link_amnesty: DeathLinkAmnesty

@@ -1,0 +1,106 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>HorseRidingClassic.Archipelago</AssemblyName>
+    <RootNamespace>HorseRidingClassic.Archipelago</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <DebugType>portable</DebugType>
+    <Deterministic>true</Deterministic>
+    <Version>0.1.0</Version>
+    <!-- Referencing Unity 6 assemblies from net472 is fine at IL level but the
+         SDK cannot prove it, so silence the framework-mismatch noise. -->
+    <NoWarn>$(NoWarn);MSB3277;CS1701;CS1702</NoWarn>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <!-- Override on the command line if the game lives elsewhere:
+       dotnet build -p:GameDir="C:\Path\To\Horse Riding Classic" -->
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">F:\SteamLibrary\steamapps\common\Horse Riding Classic</GameDir>
+    <ManagedDir>$(GameDir)\Horse Riding Classic_Data\Managed</ManagedDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" />
+    <!-- Pulled in for its files only. The net45 asset drags websocket-sharp
+         along with it; the netstandard2.0 one runs on the ClientWebSocket the
+         game already ships (PLAN.md 1.1, 2.2), so take that one by hand. -->
+    <PackageReference Include="Archipelago.MultiClient.Net" Version="6.7.1"
+                      GeneratePathProperty="true" ExcludeAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Archipelago.MultiClient.Net">
+      <HintPath>$(PkgArchipelago_MultiClient_Net)\lib\netstandard2.0\Archipelago.MultiClient.Net.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The game's own assemblies. Never copied to the output: they are
+         already loaded in the process the plugin runs in. -->
+    <Reference Include="JuiceCube.HorseRidingClassic.Source">
+      <HintPath>$(ManagedDir)\JuiceCube.HorseRidingClassic.Source.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="JuiceCube.GameName.Content">
+      <HintPath>$(ManagedDir)\JuiceCube.GameName.Content.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(ManagedDir)\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(ManagedDir)\Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(ManagedDir)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- UnityEngine.ImageConversionModule is deliberately NOT referenced.
+         Its LoadImage now has a ReadOnlySpan overload, and pulling the module
+         in drags Unity 6's netstandard 2.1 into a net472 compile, which cannot
+         be satisfied without shadowing the framework facades. AppleSkin calls
+         the byte[] overload by reflection instead, which costs one lookup once
+         and keeps this project on stock net472 references. -->
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(ManagedDir)\UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(ManagedDir)\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(ManagedDir)\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(ManagedDir)')"
+           Text="Game assemblies not found at &quot;$(ManagedDir)&quot;. Pass -p:GameDir=... pointing at the Horse Riding Classic install folder." />
+  </Target>
+
+</Project>
