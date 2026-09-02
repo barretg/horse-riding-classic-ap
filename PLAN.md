@@ -1,10 +1,10 @@
-# Horse Riding Classic — Archipelago Implementation Plan
+# Horse Riding Classic: Archipelago Implementation Plan
 
 Target game: **Horse Riding Classic** (Juice Cube), Steam build at
 `F:\SteamLibrary\steamapps\common\Horse Riding Classic`.
 
 This plan is written against facts verified by decompiling the shipped assemblies and
-parsing the shipped scene files — not against guesses. Section 1 records what was
+parsing the shipped scene files, not against guesses. Section 1 records what was
 verified so the rest can be trusted.
 
 ---
@@ -16,16 +16,16 @@ verified so the rest can be trusted.
 | Property | Value | Consequence |
 |---|---|---|
 | Unity version | `6000.0.58f2` (Unity 6) | Modern, but Mono |
-| Scripting backend | **Mono** — `Horse Riding Classic_Data/Managed/*.dll` are real IL | Harmony patching works; no IL2CPP interop needed |
+| Scripting backend | **Mono**; `Horse Riding Classic_Data/Managed/*.dll` are real IL | Harmony patching works; no IL2CPP interop needed |
 | Architecture | x64 | Use x64 loader builds |
 | `Newtonsoft.Json.dll` | **already shipped** in `Managed/` | AP JSON needs no new dependency |
 | `System.Net.WebSockets.ClientWebSocket` | **present** in the shipped `System.dll`, type-forwarded from `netstandard.dll` | A real in-process WebSocket is available with **zero** extra native or managed libraries |
 
 The game's own code lives in three small assemblies, all cleanly decompilable:
 
-- `JuiceCube.HorseRidingClassic.Source.dll` (211 KB) — all gameplay systems
-- `JuiceCube.GameName.Content.dll` (12 KB) — per-set-piece glue scripts
-- `JuiceCube.HorseRidingClassic.dll` (5.6 KB) — constants only
+- `JuiceCube.HorseRidingClassic.Source.dll` (211 KB): all gameplay systems
+- `JuiceCube.GameName.Content.dll` (12 KB): per-set-piece glue scripts
+- `JuiceCube.HorseRidingClassic.dll` (5.6 KB): constants only
 
 `Assembly-CSharp.dll` contains only Timeline playable boilerplate and is irrelevant.
 
@@ -40,8 +40,8 @@ Scenes are unnamed `levelN` files. Scanning every scene for the relevant compone
 
 | Scene | Contents | Role |
 |---|---|---|
-| `level3` | **100 `Apple`**, 12 `AppleGroup`, 1 `AppleManager`, 11 `DisableAppleGroupOnStart` | The `applesScene` — every apple in the game |
-| `level13` | **5 `AppleGate`** | The `Gates` object — all area gating |
+| `level3` | **100 `Apple`**, 12 `AppleGroup`, 1 `AppleManager`, 11 `DisableAppleGroupOnStart` | The `applesScene`, holding every apple in the game |
+| `level13` | **5 `AppleGate`** | The `Gates` object, holding all area gating |
 | `level15` | **19 `GlueFactoryCage`**, 3 `NPCDialogue` | Glue Factory |
 | `level7` | 86 `NPCDialogue`, 7 `AppleGroupEvent` | Forest |
 | `level8` | 7 `NPCDialogue`, 8 `AppleGroupEvent` | Western |
@@ -74,7 +74,7 @@ Per-region breakdown (region = the direct child of the `Apples` root that contai
 | Western | 25 | 18 | 7 |
 | Farm | 25 | 22 | 3 |
 | City (Modern) | 24 | 21 | 3 |
-| GlueFactory | 1 (golden) | — | — |
+| GlueFactory | 1 (golden) | n/a | n/a |
 | **Total** | **100** | **79** | **20** |
 
 Full table in Appendix A.
@@ -96,11 +96,11 @@ again in `Update()` for its on-screen `x / y` readout. Two touch points, both ea
 patch.
 
 **All five thresholds become yaml options** (§4.2). The randomiser tightens the topology
-relative to vanilla — `20 / 40 / 60 / 80` against vanilla's `10 / 20 / 30 / 80` — so apples
+relative to vanilla, `20 / 40 / 60 / 80` against vanilla's `10 / 20 / 30 / 80`, so apples
 stay relevant for the whole run instead of the map opening up in the first tenth of it.
 The two Modern gates share one option, since they are two doors into the same region.
 
-Implied topology — thresholds are certain; the specific gate-to-region adjacency is
+Implied topology. The thresholds are certain; the specific gate-to-region adjacency is
 inferred from gate names and should be confirmed with one playthrough (Phase 0):
 
 ```
@@ -109,16 +109,22 @@ Forest  -> Western       (10)
 Forest  -> Farm          (20)
 Western -> City          (30)
 Farm    -> City          (30)
-???     -> GlueFactory   (80 vanilla; becomes the goal gate)
+Farm    -> GlueFactory   (80 vanilla)
+City    -> GlueFactory   (80 vanilla)
 ```
+
+The glue factory's two doors are the one adjacency not read directly out of the scene.
+They are recorded here because the region graph is wrong without them: treating the
+factory as reachable from the forest makes the goal look attainable at orderings where it
+is not (§4.5). Confirm both doors in the Phase 0 playthrough.
 
 ### 1.5 The NPC apple groups (authoritative)
 
 `AppleGroup` is a static-event-driven container. `AppleGroup.SetEnabled(AppleGroupId, bool)`
 fires a static event; each `AppleGroup` with a matching `AppleGroupId` toggles its
 `content` GameObject after a delay. `DisableAppleGroupOnStart` disables 11 of the 12 at
-scene start, and `AppleGroupEvent.Activate(true)` — invoked from NPC and quest
-`UnityEvent`s out in the area scenes — is what turns them on in vanilla.
+scene start, and `AppleGroupEvent.Activate(true)`, invoked from NPC and quest
+`UnityEvent`s out in the area scenes, is what turns them on in vanilla.
 
 This is a **perfect fit for the "NPC unlock" items**: each group is an atomic,
 event-driven unlock that already has a clean on/off API.
@@ -135,7 +141,7 @@ event-driven unlock that already has a clean on/off API.
 | `HorseboyAppleGroup` | Western | 59 | `Horseboy` NPC |
 | `Race Apple Group` | City | 55, 56, 57 | `Race` NPC |
 | `GodAppleGroup` | Farm | 51 | `God` NPC |
-| `SacrifiiceAppleGroup` *(sic — typo is in the game)* | Farm | 46 | `Sacrifice` NPC |
+| `SacrifiiceAppleGroup` *(sic; the typo is in the game)* | Farm | 46 | `Sacrifice` NPC |
 | `MetalHorseRaceAppleGroup` | Farm | 93 | `MetalHorseRace` NPC |
 
 **12 groups covering 20 apples.** These become the 12 NPC unlock items.
@@ -164,7 +170,7 @@ of the twelve groups demonstrably restore themselves after a save reload:
 
 The other eight are disabled on start with no scene-level restore path found, so they
 depend on their quest objects re-firing (or, in vanilla, may simply not come back). The
-mod must therefore **not** rely on the vanilla restore paths — see §3.2, where the mod
+mod must therefore **not** rely on the vanilla restore paths. See §3.2, where the mod
 keeps its own persisted quest-completion set.
 
 ### 1.6 The glue factory cages (authoritative)
@@ -177,7 +183,7 @@ From `level15`: **19 `GlueFactoryCage` components, indices 0-18, contiguous.**
 sit under `GlueFactory/HorseStorage/HorseCages`.
 
 This gives a clean 19-location set and a clean insertion point for the **Tooth Sharpener**
-gate — the wires-chewing trigger.
+gate at the wires-chewing trigger.
 
 ### 1.7 Save system
 
@@ -185,17 +191,17 @@ gate — the wires-chewing trigger.
 `Application.persistentDataPath/<fileName><ext>` (observed: `Save1.ride`) as indented
 JSON via Newtonsoft. Relevant entries:
 
-- `CollectedApples` — `List<AppleData{int id, bool collected}>`
-- `HorseCageDatas` — `List<HorseCageData{int id, bool free}>`
-- `GoldenAppleCollected`, `OutroCompleted` — bools
+- `CollectedApples`: `List<AppleData{int id, bool collected}>`
+- `HorseCageDatas`: `List<HorseCageData{int id, bool free}>`
+- `GoldenAppleCollected`, `OutroCompleted`: bools
 - roughly 25 named quest booleans
 
 `AppleDataListSaveEntry.TotalCollected` is a LINQ count over `collected`. `SaveEntry`
 exposes a `ValueChanged` event that `AppleGate`, `WinScreen` and `HorsesFreedDisplay` all
-subscribe to — so pushing state through these entries makes the vanilla UI update for
+subscribe to, so pushing state through these entries makes the vanilla UI update for
 free.
 
-### 1.8 The golden apple grate — the real final gate (authoritative)
+### 1.8 The golden apple grate, the real final gate (authoritative)
 
 **This is the gate the randomiser targets.** It is *not* the `AppleGate` named
 "Glue Factory Gate" (that is merely the area boundary); it is the grate over the golden
@@ -225,7 +231,7 @@ The full vanilla chain, recovered by parsing the `EnableRebelMartyr` fields and 
    | `SingleShotExplosions (1)` | `SetActive(true)` |
    | `Rebel Martyr Interaction Completed` (`BoolSaveEntry`) | `set_Value(true)` |
 
-   The grate opening is a plain `SetActive(false)` — trivially controllable.
+   The grate opening is a plain `SetActive(false)`, so it is trivially controllable.
 
 3. The golden apple (`Apple` id 999) sits behind it inside `GoldenAppleContainment`.
    Collecting it sets `Golden Apple Collected`, which flips `EscapePipe` /
@@ -237,9 +243,9 @@ The full vanilla chain, recovered by parsing the `EnableRebelMartyr` fields and 
 
 **Latent vanilla bug worth knowing about.** The object `Enable Golden Apple Grate` is an
 `EnabledIfBoolSaveEntry` configured as `enableIf = false`, `saveEntry = Golden Apple Collected`,
-`target = Grate` — i.e. `Grate.SetActive(!GoldenAppleCollected)`. It re-runs on `Start` and
+`target = Grate`, i.e. `Grate.SetActive(!GoldenAppleCollected)`. It re-runs on `Start` and
 on every value change. So if the player talks to the rebel and then **reloads before
-collecting the golden apple, the grate comes back** — and `EnableRebelMartyr` will not
+collecting the golden apple, the grate comes back**, and `EnableRebelMartyr` will not
 re-show the martyr, because `interactionCompleted` is now true. The mod must not inherit
 this: see §3.2, where the grate is rebound to `Rebel Martyr Interaction Completed` instead.
 
@@ -257,8 +263,8 @@ Rationale:
   BepInEx's own guidance is that BepInEx 5 is the recommendation for new Unity Mono games
   because its API is stable, while BepInEx 6 pre-releases target IL2CPP primarily.
 - BepInEx 5 ships HarmonyX, which is what all the patching in Section 3 needs.
-- Installation is a drag-and-drop of a zip into the game folder plus one launch — the
-  simplest possible story for end users.
+- Installation is a drag-and-drop of a zip into the game folder plus one launch, which
+  is the simplest possible story for end users.
 
 MelonLoader is the weaker choice here: it is built around IL2CPP-first workflows, its
 Unity Mono support is secondary, and it rewrites more of the game bootstrap than this
@@ -280,11 +286,11 @@ Two viable routes. **Recommendation: bundle `Archipelago.MultiClient.Net` (6.x).
   `DataPackage` caching, `ItemsHandlingFlags`, item-index resynchronisation,
   reconnect/backoff, `PrintJSON` parsing, `Bounce`/DeathLink.
 - It runs **inside the game process**. The "fully built-in websocket connection, no
-  external client" requirement is about not shipping a separate client application —
+  external client" requirement is about not shipping a separate client application, and
   bundling one managed DLL next to the plugin satisfies that completely.
 
-**Documented fallback:** if the library misbehaves on Mono — the realistic failure being
-TLS negotiation to `wss://archipelago.gg` through Mono's stack — hand-roll the client on
+**Documented fallback:** if the library misbehaves on Mono (the realistic failure being
+TLS negotiation to `wss://archipelago.gg` through Mono's stack), hand-roll the client on
 `System.Net.WebSockets.ClientWebSocket` + `Newtonsoft.Json`, both of which the game
 already ships (§1.1). The protocol surface this game needs is small: send `Connect`,
 `ConnectUpdate`, `LocationChecks`, `StatusUpdate`, `Sync`, `Say`; handle `RoomInfo`,
@@ -330,15 +336,15 @@ area you have no way to enter. Only the grate switches on `goal_condition`.
 
 `factory_access` and `apple_goal_requirement` are separate options that both default to
 80. At the defaults they coincide, so in `apples_received` mode the grate is already
-satisfied the moment the player is inside and its remaining job is the horse requirement —
+satisfied the moment the player is inside and its remaining job is the horse requirement,
 which is exactly the vanilla shape.
 
 **`include_horses` semantics.** Vanilla *always* requires all 19 horses, via
 `EnableRebelMartyr`. So the flag is implemented as a relaxation, not an addition:
 
-- `include_horses == true` (collect mode) — keep the vanilla check. The martyr appears
+- `include_horses == true` (collect mode): keep the vanilla check. The martyr appears
   only once all 19 cages are freed and the apple condition is met.
-- `include_horses == false`, or `goal_condition == apples_received` — patch
+- `include_horses == false`, or `goal_condition == apples_received`: patch
   `EnableRebelMartyr.UpdateVisibility` to drop the `TotalFreed == Count` clause, so the
   martyr appears on the apple condition alone.
 
@@ -358,7 +364,7 @@ requirement, since the martyr will not appear until every cage is open.
 
 ### 2.6 NPC unlocks are AND-gated with the quest
 
-**The quest still has to be done.** An NPC unlock item does not conjure its apples — it
+**The quest still has to be done.** An NPC unlock item does not conjure its apples. It
 grants *permission*, and the player must still win the race, beat the wizard, collect the
 crystals, hit the jackpot, and so on. A group's apples become collectible only when:
 
@@ -366,7 +372,7 @@ crystals, hit the jackpot, and so on. A group's apples become collectible only w
 questCompleted[group]  &&  itemReceived[group]
 ```
 
-Order does not matter. Completing the race before the item arrives is not wasted effort —
+Order does not matter. Completing the race before the item arrives is not wasted effort:
 the apples appear the moment the item lands, and vice versa. This is deliberately
 forgiving: the alternative (locking the NPC itself until the item arrives) would be
 tidier-looking but would let a player grind out a race that silently does nothing, and
@@ -377,7 +383,7 @@ no cross-region prerequisites, so a group's apple locations are in logic at
 `region access && has(NPC item)`, and the quest is a matter of play. §1.5 confirms none of
 the twelve quests depend on anything outside its own region.
 
-**Implementation note — do not trust the vanilla restore paths.** Only four of the twelve
+**Implementation note: do not trust the vanilla restore paths.** Only four of the twelve
 groups reliably re-enable themselves after a reload (§1.5). The mod therefore keeps its
 own persisted `questCompleted` set: whenever vanilla tries to enable a group, the mod
 records the completion in its save sidecar and then recomputes visibility from the AND
@@ -391,7 +397,7 @@ Three requirements sit together and are easiest to reason about as one decision.
 **The vanilla save is never touched while the mod is loaded.** `SaveEntryManager.FilePath`
 is redirected unconditionally (§3.2), for every vanilla save slot, not merely when
 connected. A player who installs the plugin and launches the game cannot lose their
-existing `Save1.ride` — the mod has no code path that writes to it.
+existing `Save1.ride`, because the mod has no code path that writes to it.
 
 **Connection identity is the save key.** Define
 
@@ -402,7 +408,7 @@ identity = (seed_name, team, slot_number)
 taken from `RoomInfo.SeedName` and the `Connected` packet. Host and port are deliberately
 *excluded*: a host who moves the room to a new port, or a player who switches from
 `archipelago.gg` to a LAN address, is continuing the same run and must keep their save.
-Slot *name* is excluded for the same reason it is a poor key — it is display text, while
+Slot *name* is excluded for the same reason it is a poor key: it is display text, while
 `slot_number` is the room's stable identifier for that player. Team is included because
 two teams in one room are genuinely separate runs over the same seed.
 
@@ -415,7 +421,7 @@ The identity maps to a save file:
 
 with `seed_name` sanitised for path characters. Two consequences fall out for free:
 reconnecting to the same room always lands on the same save, and connecting to a
-*different* room lands on a different save — a reset, without destroying either.
+*different* room lands on a different save, a reset that destroys neither.
 
 **The server is the authority on checked locations.** The local save is a cache of what
 the server knows, plus whatever was checked while offline. §3.4 defines the handshake that
@@ -425,7 +431,7 @@ makes those two agree on every connect.
 know which file to load until a connection has succeeded at least once. The mod therefore
 gates "Continue"/"New Game" behind a bound identity: before the first successful connect
 of a session the connect panel is shown and gameplay entry is blocked. After binding, a
-later disconnect does *not* unbind — offline play continues against the bound save.
+later disconnect does *not* unbind, and offline play continues against the bound save.
 
 ---
 
@@ -461,7 +467,7 @@ HorseRidingClassic.Archipelago/
 References: `BepInEx.dll`, `0Harmony.dll`, the game's `JuiceCube.*.dll`,
 `UnityEngine.*.dll`, `Newtonsoft.Json.dll`, and `Archipelago.MultiClient.Net.dll`.
 
-Most fields the mod needs are `private [SerializeField]` — `AppleGate.requiredApples`,
+Most fields the mod needs are `private [SerializeField]`: `AppleGate.requiredApples`,
 `GlueFactoryCage.index`, `GlueFactoryCage.wiresEatenEvent`, `AppleGroup.id`. (`Apple.id`
 is the exception; it has a public `ID` property.) Use
 `AccessTools.FieldRefAccess<T,F>` for these. A publicised-assembly build step is the
@@ -469,20 +475,20 @@ alternative but adds a dependency for little gain at this scale.
 
 ### 3.2 Harmony patches
 
-**`Apple.SetCollected(bool collected)` — Prefix.** The single most important hook. When
+**Prefix on `Apple.SetCollected(bool collected)`.** The single most important hook. When
 `collected == true`:
 
 1. Read `ID`. If it is `999`, route to the goal handler (§3.3) and return `false`.
 2. Send `LocationChecks` for the mapped AP location id.
-3. Let the original run, so the visuals hide, the sound plays, and the save records it —
+3. Let the original run, so the visuals hide, the sound plays, and the save records it.
    `TotalCollected` legitimately increments, which is what `apples_collected` wants.
 4. **Suppress the breeding side effect** and drive it from received apples instead. The
    original calls `GameManager.Instance.LoadBreeding()` when
    `TotalCollected % applesNeededForBreeding == 0`; redirect this to fire on
    `ApState.ReceivedApples` crossing the same multiple, from `ItemApplier`.
 
-**`AppleGate.OnCollectedApplesChanged` and `AppleGate.Update` — Prefix.** Replace the
-`collectedApples.TotalCollected` read with `ApState.ReceivedApples` (§2.4 — always
+**Prefix on `AppleGate.OnCollectedApplesChanged` and `AppleGate.Update`.** Replace the
+`collectedApples.TotalCollected` read with `ApState.ReceivedApples` (§2.4, always
 received, in both goal modes). A prefix that recomputes `closedGateContent` /
 `openGateContent` and the `requirementDisplay` text is simpler and more robust than a
 transpiler here; `Update` is per-frame but the work is trivial.
@@ -498,10 +504,10 @@ verified in `level13`:
 | `Modern Gate from Western` | `city_access` |
 | `Glue Factory Gate` | `factory_access` |
 
-Both Modern gates take `city_access` — they are two doors into one region.
+Both Modern gates take `city_access`, because they are two doors into one region.
 
-**`AppleGroup.OnSetEnable` — Prefix.** This implements the AND from §2.6 — it does *not*
-sever the quest path.
+**Prefix on `AppleGroup.OnSetEnable`.** This implements the AND from §2.6, and it does
+*not* sever the quest path.
 
 ```csharp
 static bool Prefix(AppleGroup __instance, AppleGroupId id, bool enabled)
@@ -516,21 +522,21 @@ static bool Prefix(AppleGroup __instance, AppleGroupId id, bool enabled)
 
 `ApState.RefreshGroup` activates the group's `content` iff
 `questCompleted[id] && itemReceived[id]`, and is also called on scene load and on every
-item receipt — the latter matters, or an item arriving for an already-completed quest
+item receipt. That last case matters, or an item arriving for an already-completed quest
 would not take effect until something else poked the group.
 
 `AppleGroupEvent.Activate` can be left alone, since this prefix catches everything
 downstream of it. Identify groups by `AppleGroupId.name`, dumped at runtime in Phase 0;
 the `AppleGroup` GameObject names from §1.5 are the fallback key.
 
-**`GlueFactoryCage.CageOpened` — Prefix.** Send the cage's location check. Keep the
+**Prefix on `GlueFactoryCage.CageOpened`.** Send the cage's location check. Keep the
 original, so the horse-freed popup and the save write still happen.
 
-**`GlueFactoryCage.OnEnable` / `OnLoaded` — Postfix.** If the Tooth Sharpener has not been
+**Postfix on `GlueFactoryCage.OnEnable` / `OnLoaded`.** If the Tooth Sharpener has not been
 received, disable the `wiresEatenEvent` trigger collider so the cage cannot be opened.
 Re-enable all of them when the item arrives.
 
-**`EnableRebelMartyr.UpdateVisibility` — Prefix (replace).** This is the final-gate hook.
+**Prefix (replacing) on `EnableRebelMartyr.UpdateVisibility`.** This is the final-gate hook.
 Recompute visibility as:
 
 ```csharp
@@ -543,32 +549,32 @@ content.SetActive(!interactionCompleted.Value
 the vanilla clause compares against `horseCageDatas.Value.Count` rather than a literal 19;
 keep that, since the list is populated from the scene and stays correct.
 
-Subscribe the recompute to `ApState` changes too, not only to `horseCageDatas.ValueChanged`
-— otherwise receiving the apple that satisfies the goal will not make the martyr appear
+Subscribe the recompute to `ApState` changes too, not only to `horseCageDatas.ValueChanged`.
+Otherwise receiving the apple that satisfies the goal will not make the martyr appear
 until some cage state changes.
 
-**The grate — rebind, do not inherit the vanilla bug (§1.8).** Patch the
+**The grate: rebind it, and do not inherit the vanilla bug (§1.8).** Patch the
 `EnabledIfBoolSaveEntry` on `Enable Golden Apple Grate` so its `saveEntry` is
 `Rebel Martyr Interaction Completed` rather than `Golden Apple Collected`. The simplest
 robust form is a `Check()` prefix that matches on that specific component and sets
 `target.SetActive(!RebelMartyrInteractionCompleted.Value)`. Without this, a reload between
-talking to the rebel and taking the apple restores the grate with no way to reopen it —
+talking to the rebel and taking the apple restores the grate with no way to reopen it,
 which in a randomiser is an unrecoverable run, not a minor annoyance.
 
-**`WinScreen.OnValueChanged` — Prefix.** Return `false` unconditionally. The vanilla
+**Prefix on `WinScreen.OnValueChanged`.** Return `false` unconditionally. The vanilla
 "all 100 apples collected" win condition is replaced by the golden-apple goal, driven
 explicitly from §3.3.
 
-**`SaveEntryManager.FilePath` — Postfix.** Redirect into the AP namespace
+**Postfix on `SaveEntryManager.FilePath`.** Redirect into the AP namespace
 (`<persistentDataPath>/AP/<identity>/<fileName>.ride`, or `AP/_unbound/` before binding),
-keeping only the basename from the original path. **Non-negotiable, and unconditional** —
+keeping only the basename from the original path. **Non-negotiable, and unconditional:**
 it applies whether or not a session is connected, and to every vanilla save slot. Without
 it an AP run overwrites the player's vanilla save and two rooms share one file. See §2.7
 for how the identity is derived and §3.4 for the binding state machine.
 
 ### 3.3 Goal handling
 
-On the golden apple being collected — `Apple.SetCollected` with `ID == 999`:
+On the golden apple being collected, i.e. `Apple.SetCollected` with `ID == 999`:
 
 1. Verify the configured goal condition is genuinely met (defence in depth; the gate
    should already have prevented arrival).
@@ -587,7 +593,7 @@ ApState.RequireHorses =
 ```
 
 `AppleGoalMet` drives the **rebel martyr only**. The area gates are driven separately by
-`ReceivedApples` against the four `*_access` options (§2.4) — a deliberate separation, so
+`ReceivedApples` against the four `*_access` options (§2.4). This is a deliberate split, so
 that changing the goal requirement never silently moves the map's gating and vice versa.
 `RequireHorses` adds the `TotalFreed == Count` clause to the martyr.
 
@@ -617,13 +623,13 @@ a `SaveEntry`):
 ```
 
 `checkedLocations` is the mod's own record and is what §3.4.3 reconciles. It is *derived
-from* — never the source of — `CollectedApples` and `HorseCageDatas`; those two vanilla
+from* `CollectedApples` and `HorseCageDatas`, never their source; those two vanilla
 entries remain the thing the game renders, and the mod keeps them in step.
 
 Note what is deliberately **absent**: received items. Received state is never persisted.
 It is rebuilt from `ReceivedItems` on every connect and, when offline, from the last
 rebuilt list held in memory plus the sidecar's `options`. Making the server the sole
-source of received items removes an entire class of drift — there is no local number that
+source of received items removes an entire class of drift: there is no local number that
 can disagree with the room.
 
 #### 3.4.2 Binding, rebinding and reset
@@ -639,9 +645,9 @@ state: Unbound -> Bound(identity) -> [Bound(identity), disconnected] -> ...
   identity's directory, create it if new, call `SaveEntryManager.Load()`, then run the
   reconcile handshake (§3.4.3) before releasing the player into the world.
 - **Connect succeeds with a *different* identity while already bound.** This is the reset
-  case. It is **not** applied in place — swapping the save file underneath a loaded scene
+  case. It is **not** applied in place: swapping the save file underneath a loaded scene
   would leave scene objects holding stale `SaveEntry` references. Instead: refuse the swap
-  mid-level, show "Connected to a different seed/slot — returning to the main menu", tear
+  mid-level, show "Connected to a different seed/slot, returning to the main menu", tear
   down to the title screen, then bind and load as above. If the player is already on the
   title screen, do it immediately and silently.
 - **Reset destroys nothing.** The previous identity's directory is left on disk. Returning
@@ -653,7 +659,7 @@ state: Unbound -> Bound(identity) -> [Bound(identity), disconnected] -> ...
 The one case worth calling out: the player connects to room A, plays, quits the game
 entirely, relaunches, and connects to room A again. The mod is Unbound at launch, binds on
 connect, finds the existing directory, and loads it. There is no "which save slot" prompt
-and no way to pick the wrong one — the room chooses the file.
+and no way to pick the wrong one, because the room chooses the file.
 
 #### 3.4.3 The reconcile handshake
 
@@ -661,18 +667,18 @@ Runs on **every** successful connect, first or reconnect, before the player rega
 control. `Connected` carries `checked_locations`; call it `S`. The sidecar's
 `checkedLocations ∪ unsentLocations` is `L`.
 
-1. **`S \ L` — server has it, we do not.** Apply locally: mark the apple collected (so it
+1. **`S \ L`: the server has it, we do not.** Apply locally: mark the apple collected (so it
    despawns) or the cage freed, write it into `CollectedApples` / `HorseCageDatas`, and add
    to `checkedLocations`. This is the path that repairs a save that lost writes to a crash,
    and the path that matters if the same slot is ever played from two machines.
-2. **`L \ S` — we have it, the server does not.** Send a single `LocationChecks` with the
+2. **`L \ S`: we have it, the server does not.** Send a single `LocationChecks` with the
    whole set. `LocationChecks` is idempotent and set-valued, so a partially-overlapping
    resend is harmless. This is how offline progress lands. On the resulting `RoomUpdate`,
    move those ids from `unsentLocations` to `checkedLocations`.
 3. **Received items.** Discard the in-memory received state and rebuild from the
    `ReceivedItems` replay (`index == 0`). Never append to a pre-existing list on connect.
-4. **Recompute everything derived** from the rebuilt state — area gates, NPC group
-   visibility (§2.6), martyr visibility, HUD — and only then unblock input.
+4. **Recompute everything derived** from the rebuilt state: area gates, NPC group
+   visibility (§2.6), martyr visibility and HUD. Only then unblock input.
 5. **Save**, so the reconciled state is durable even if the connection drops immediately.
 
 After step 5, `L == S` by construction. That equality is the invariant the whole section
@@ -696,7 +702,7 @@ needs it can find it.
 - On acknowledgement (the location appearing in a `RoomUpdate.checked_locations`, or the
   next connect's `S`), migrate the id to `checkedLocations`.
 - While disconnected, the send is skipped and the id simply stays in `unsentLocations`
-  until §3.4.3 step 2 flushes it. There is no separate offline queue to keep coherent —
+  until §3.4.3 step 2 flushes it. There is no separate offline queue to keep coherent:
   `unsentLocations` *is* the queue, and it is already persisted.
 
 #### 3.4.5 Drift insurance
@@ -726,7 +732,7 @@ needs it can find it.
   `horses freed / 19`. `HorsesFreedDisplay` and the `AppleGate` indicator already provide
   format strings to mirror.
 - **Connection state must be legible at a glance**, because §3.4 lets play continue while
-  disconnected: a persistent corner indicator with three states — connected (seed/slot
+  disconnected. Use a persistent corner indicator with three states: connected (seed/slot
   shown), disconnected with `n` checks pending, and unbound. Unbound additionally blocks
   the menu's Continue/New Game with "Connect to Archipelago first", since the save file is
   chosen by the room.
@@ -800,7 +806,7 @@ class FactoryAccess(Range):
 Plus conventional `death_link`.
 
 `include_horses` must be **silently ignored** (not an error) when
-`goal_condition == apples_received`, per the spec. It affects only the goal — the cages
+`goal_condition == apples_received`, per the spec. It affects only the goal, since the cages
 are locations either way (§2.5).
 
 ### 4.3 Locations
@@ -809,8 +815,8 @@ are locations either way (§2.5).
   `"<Region> - <in-game name>"`, e.g. `"Western - Apple #079"` (save id 0). Using the
   in-scene display names keeps hints readable; the plugin maps display name to save id via
   the generated `AppleTable`.
-- **19 cage locations** — `"Glue Factory - Cage 0"` through `"Cage 18"` — **always
-  present**, in every configuration.
+- **19 cage locations**, `"Glue Factory - Cage 0"` through `"Cage 18"`, **always
+  present** in every configuration.
 - The golden apple (id 999) is the **goal event**, not a location.
 
 **Total: 118 locations, always.** A fixed location count regardless of options is a
@@ -827,10 +833,10 @@ the remainder.** There are never surplus apples in the pool.
 
 What consumes apple *items* differs by goal mode, and this is the crux:
 
-- **`apples_received`** — the goal is satisfied by receiving items, so the goal itself
+- **`apples_received`**: the goal is satisfied by receiving items, so the goal itself
   consumes `apple_goal_requirement` apples. The gates need `max_access` on top, but Rule 1
   (§4.6) guarantees `max_access <= apple_goal_requirement`, so the goal binds.
-- **`apples_collected`** — the goal is satisfied by *checking locations*, which consumes no
+- **`apples_collected`**: the goal is satisfied by *checking locations*, which consumes no
   items at all. The only thing apple items are needed for is **opening the gates**. So the
   pool only has to reach the largest access threshold.
 
@@ -850,7 +856,7 @@ right shape: raising the goal in collect mode should ask the player to *find* mo
 not hand them more apple items.
 
 **The guard that makes `min` safe.** Taken alone, `min` breaks when `max_access` exceeds
-the requirement — `apple_goal_requirement = 40` with `factory_access = 80` would yield 40
+the requirement. `apple_goal_requirement = 40` with `factory_access = 80` would yield 40
 apples against a factory door needing 80, leaving the golden apple unreachable. Rule 1 in
 §4.6 already rejects that combination, which is what makes the `min` form well-defined.
 The floor `apple_items >= max_access` is worth asserting in code regardless, as a cheap
@@ -858,7 +864,7 @@ guard against the two rules drifting apart later.
 
 | Item | Count | Classification |
 |---|---:|---|
-| `Apple` | `apple_items` above (default **80**) | Progression (**not** `progression_skip_balancing` — the gates need them flowing steadily) |
+| `Apple` | `apple_items` above (default **80**) | Progression (**not** `progression_skip_balancing`, since the gates need them flowing steadily) |
 | 12 NPC unlocks: `Crystals`, `Wizard`, `Free Horse`, `Roulette`, `Gorge Race`, `Dare Devil`, `Jailor`, `Horseboy`, `City Race`, `God`, `Sacrifice`, `Metal Horse Race` | 12 | Progression |
 | `Tooth Sharpener` | 1 | Progression |
 | **`A Carrot`** | `105 - apple_items` (default **25**) | Filler |
@@ -882,7 +888,7 @@ about the pool and simply asks the player to find 99 apples instead of 80.
 One consequence to keep in mind in **received** mode: every apple in the pool is
 goal-critical, since the goal is exactly "receive every apple that exists". No apple is a
 throwaway and none may sit anywhere unreachable, which makes fill tighter than a surplus
-pool would — that is what §4.6 exists to protect. Collect mode is materially looser,
+pool would. That is what §4.6 exists to protect. Collect mode is materially looser,
 because the pool is sized to the gates rather than the goal.
 
 ### 4.5 Region graph and rules
@@ -894,14 +900,29 @@ forest  -> desert        : apples >= desert_access     # default 20
 forest  -> farm          : apples >= farm_access       # default 40
 desert  -> city          : apples >= city_access       # default 60
 farm    -> city          : apples >= city_access       # default 60
-*       -> glue_factory  : apples >= factory_access    # default 80
+farm    -> glue_factory  : apples >= factory_access    # default 80
+city    -> glue_factory  : apples >= factory_access    # default 80
 ```
 
-where `apples = state.count("Apple", player)` — **received** apples, matching §2.3 and
+where `apples = state.count("Apple", player)`, i.e. **received** apples, matching §2.3 and
 §2.4. `desert` is the region the scene hierarchy calls `Western`.
 
-Note that the glue-factory entrance is now a plain threshold like the others; the goal
-condition lives on the grate, expressed in the completion condition below.
+**Both the City and the Glue Factory have two doors**, and each pair shares one option, so
+reaching either is a disjunction over what lies before it:
+
+```
+city         needs city_access    AND (desert OR farm)
+glue_factory needs factory_access AND (farm   OR city)
+```
+
+An earlier draft hung the glue factory off the forest instead, on the grounds that §1.4
+lists that door's adjacency as inferred rather than read out of the scene, and that a
+threshold depending on nothing else was the conservative choice. That was wrong, not
+merely loose. The two forms agree only while the thresholds happen to be non-decreasing.
+Set `factory_access` below `farm_access` and the forest edge tells logic the factory is
+open while the player is still in the forest with no way to reach either of its doors,
+which is precisely the sort of unreachable-goal seed the region graph exists to prevent.
+The disjunction above is correct at every ordering, so it is what the world implements.
 
 Apple locations attach to their region; NPC-gated apples additionally require their unlock
 item:
@@ -918,7 +939,7 @@ Because the apple pool is derived rather than fixed (§4.4), the access options 
 be set to values no fill can satisfy. Reject these at generation with a clear message
 rather than letting `Fill` thrash and die:
 
-**Rule 1 — no threshold may exceed the goal requirement.** Every `*_access` value must be
+**Rule 1: no threshold may exceed the goal requirement.** Every `*_access` value must be
 `<= apple_goal_requirement`. This is the trap a player falls into by lowering the goal and
 leaving the access defaults alone: `apple_goal_requirement = 40` with the default
 `city_access = 60`.
@@ -931,32 +952,69 @@ fail differently:
   `max_access > requirement` would size the pool below the factory door and strand the
   golden apple.
 
-**Rule 1a — in collect mode, the requirement cannot exceed the apple locations.**
+**Rule 1a: in collect mode, the requirement cannot exceed the apple locations.**
 `apple_goal_requirement <= 99`, since there are only 99 apples to physically collect. The
 `Range` ceiling already enforces this; assert it anyway, as the `Range` and the location
 count are two facts that could drift apart.
 
-**Rule 2 — a threshold cannot exceed what is reachable before it.** Each tier can only
-hold so many apples, because its locations must also carry the NPC unlocks needed to open
-that tier's gated apples. Derived from §1.3 and §1.5:
+**Rule 2: a threshold cannot exceed what is reachable before it, but only in a solo
+seed.** This rule was originally written as a fixed table of ceilings (22 / 42 / 64 / 87),
+computed by taking the cumulative apple locations before each gate and subtracting the NPC
+unlocks that tier needs. That table was wrong twice over, and both errors are worth
+recording because they are easy to make again.
 
-| Before gate | Cumulative apple locations | NPC items consumed | **Max apples obtainable** |
-|---|---:|---:|---:|
-| Desert (Intro + Forest) | 25 | 3 | **22** |
-| Farm (+ Desert) | 50 | 8 | **42** |
-| City (+ Farm) | 75 | 11 | **64** |
-| Glue Factory (+ City) | 99 | 12 | **87** |
+**It assumed this world's locations are the only ones in the multiworld.** They are not.
+A player's apples are placed in other players' worlds as often as in their own, so no
+count of local locations bounds what they can receive. Applying the ceiling universally
+rejected configurations that generate perfectly well: `desert_access = 30` was refused
+outright, yet the same yaml paired with any other game generates without complaint. Where
+placement is concerned, Archipelago's own fill is the authority, and it fails loudly
+rather than silently shipping an unbeatable seed. The world's job is to state its logic
+correctly, not to second-guess the filler.
 
-So the absolute ceilings are `desert_access <= 22`, `farm_access <= 42`,
-`city_access <= 64`, `factory_access <= 87`.
+**The table was also wrong solo**, whenever the thresholds were not in the order it
+assumed. It was derived by walking the tiers in the sequence Desert, Farm, City, Factory,
+so it silently assumed that sequence. Set `farm_access = 0` and the Farm opens first,
+which puts 50 locations in reach before the Desert gate rather than 25, and lifts the
+Desert ceiling from 22 to 44. `desert_access = 40` is then perfectly reachable, and the
+table refused it. A fixed table cannot express a bound that depends on the other
+thresholds.
 
-**Rule 3 — thresholds should be non-decreasing.** Not strictly required, but a
+The rule is therefore **scoped to solo and computed rather than tabulated**, as a monotone
+fixed point over the actual region graph:
+
+```python
+apples = 0
+while True:
+    regions = reachable_regions(access, apples)          # walk of §4.5's graph
+    locations = [a for a in APPLES if a.region in regions]
+    unlocks = {a.unlock_item for a in locations if a.unlock_item}
+    ceiling = len(locations) - len(unlocks)
+    if "Glue Factory" in regions:
+        ceiling += CAGE_COUNT - 1                        # cages, less the Sharpener
+    ceiling = min(ceiling, apple_items)
+    if ceiling <= apples:
+        break
+    apples = ceiling
+```
+
+Spending a location on an unlock is never a loss, since the cheapest unlock buys one
+gated apple back and the rest buy three, so taking every unlock is optimal and the fixed
+point is a true maximum. On the default ordering it reproduces the old table exactly (22,
+then 42, 64, 87), which is a reassuring check on both. It diverges only where the table
+was wrong: `farm_access = 0` with `desert_access = 40` yields a ceiling of 44 and passes,
+while 45 is correctly refused.
+
+Solo is worth catching explicitly, because it is both a common way to try a new world and
+the one case where a local bound is real. Everything else is left to fill.
+
+**Rule 3: thresholds should be non-decreasing.** Not strictly required, but a
 `farm_access` below `desert_access` makes the Farm reachable before the Desert, which is
 almost never intended. Warn rather than error.
 
 **The defaults pass, with these margins:**
 
-| Option | Default | Rule 1 ceiling | Rule 2 ceiling | Slack |
+| Option | Default | Rule 1 ceiling | Rule 2 ceiling (solo) | Slack |
 |---|---:|---:|---:|---:|
 | `desert_access` | 20 | 80 | 22 | 2 |
 | `farm_access` | 40 | 80 | 42 | 2 |
@@ -967,9 +1025,10 @@ almost never intended. Warn rather than error.
 spot in the whole configuration: 80 apples exist and all 80 are needed to open the
 factory, so **every apple must be placed before it**. In a multiworld that is
 unremarkable, since apples land in other players' worlds too. **In a solo seed it is
-tight** — 80 apples plus 12 NPC unlocks plus the Tooth Sharpener must fit into the 99
+tight**: 80 apples plus 12 NPC unlocks plus the Tooth Sharpener must fit into the 99
 pre-factory apple locations, leaving 6 spare slots and pushing all 25 carrots into the
-cages and those leftovers. It generates, but expect `Fill` to work for it.
+cages and those leftovers. It does generate, but fill has to work for it, and Rule 4
+below is what makes it reliable.
 
 Note that the §4.4 derivation does not relieve this at the defaults, because
 `max_access == apple_goal_requirement == 80` there and both modes land on the same pool.
@@ -979,6 +1038,30 @@ It helps as soon as the two diverge: in collect mode, `factory_access = 70` with
 If solo generation proves flaky in Phase 4, the cheapest fix is dropping `factory_access`
 to ~70, which restores 10 apples of slack without changing the feel of the run. Worth
 mentioning in the yaml template's comments.
+
+**Rule 4 (implementation finding): sphere 1 is narrower than the first gate.** This was
+not visible from the arithmetic above and only surfaced when the world was first
+generated against a real Archipelago install. Intro and the Forest hold 25 apple
+locations, but only **18** of them are open before any item has been received; the other
+7 sit behind `Crystals`, `Wizard` and `Free Horse`. At the default `desert_access = 20`,
+the player therefore *cannot* reach the first gate unless those three unlock items land
+inside the 18 open locations, which leaves the pool with 15 apple slots plus the 7 they
+unlock, for a maximum of 22.
+
+That is feasible with 2 apples of slack, and it is exactly the Rule 2 ceiling. But fill
+has to discover the constraint on its own out of a 93-deep progression pool, and it
+frequently does not: **solo seeds at the defaults failed in `fill_restrictive` on the
+first attempt.** The fix is to declare the requirement rather than hope fill infers it:
+
+```python
+if min(desert_access, farm_access, factory_access) > 18:
+    for item in ("Crystals", "Free Horse", "Wizard"):
+        multiworld.local_early_items[player][item] = 1
+```
+
+The guard matters. Below 19 the hint is unnecessary, and forcing early placement would
+only constrain fill for no reason. Above it the hint is what makes the configuration
+generate at all. With it in place, the defaults generated on 15 of 15 solo seeds.
 
 **Completion condition.** Reaching `glue_factory` already encodes the apple half of the
 goal, since `goal_gate_rule` is the region's entrance rule. The grate adds only the horse
@@ -998,7 +1081,7 @@ world.multiworld.completion_condition[player] = completion
 `Tooth Sharpener` is the whole horse clause: all 19 cages sit inside `glue_factory`, so
 once the player can reach the region and chew wires, freeing them is a matter of play
 rather than of logic. In the other three configurations the Tooth Sharpener is still
-progression — it gates 19 locations — but it is not required for the goal.
+progression, because it gates 19 locations, but it is not required for the goal.
 
 ---
 
@@ -1019,7 +1102,7 @@ README.txt
 Install instructions for the player:
 
 1. Download **BepInEx 5.4.23.x, `BepInEx_win_x64`**, and extract it into
-   `...\steamapps\common\Horse Riding Classic\` — so `winhttp.dll` sits next to
+   `...\steamapps\common\Horse Riding Classic\`, so `winhttp.dll` sits next to
    `Horse Riding Classic.exe`.
 2. Launch the game once, then quit. This generates `BepInEx/config/`.
 3. Extract this mod's zip into the same folder, merging `BepInEx/`.
@@ -1037,7 +1120,7 @@ is just deleting the BepInEx folder.
 
 ## 6. Build order
 
-**Phase 0 — de-risk. Do this first, in one sitting.**
+**Phase 0: de-risk. Do this first, in one sitting.**
 Install BepInEx 5.4.23.3 x64 and confirm it loads on this Unity 6 build and writes
 `LogOutput.log`. Write a throwaway plugin that:
 
@@ -1049,27 +1132,34 @@ Install BepInEx 5.4.23.3 x64 and confirm it loads on this Unity 6 build and writ
 **Every later phase depends on these four answers.** Also confirm the gate-to-region
 adjacency from §1.4 with a quick in-game look.
 
-**Phase 1 — generated data.** Turn the extraction scripts used to write this plan into a
+**Phase 1: generated data.** Turn the extraction scripts used to write this plan into a
 committed `tools/extract.py` that emits both `AppleTable.cs` and the APWorld's
 `Locations.py` from the game files. Single source of truth, regenerable when the game
 updates. (Method in Appendix C.)
 
-**Phase 2 — offline mod.** All Harmony patches, `ApState`, save isolation, HUD — driven by
+**Phase 2: offline mod.** All Harmony patches, `ApState`, save isolation and HUD, driven by
 a local debug panel that fakes item grants. No networking. This is where the gameplay
 inversion of §2.3 gets proven.
 
-**Phase 3 — networking.** `ArchipelagoClient`, item queue, check sending, connect UI, and
+**Phase 3: networking.** `ArchipelagoClient`, item queue, check sending, connect UI, and
 the §3.4 machinery: binding, the reconcile handshake, the sidecar, reconnect with backoff.
 Test the handshake against a deliberately desynced sidecar in both directions (`S \ L` and
 `L \ S`) before trusting it in a real run.
 
-**Phase 4 — APWorld.** Items, locations, regions, rules, options; generate seeds and
-validate fill in both goal modes and both `include_horses` states. Add the §4.6 validation
-rules and unit-test them against the known-bad case (`apple_goal_requirement = 40` with
-default access values). **Generate solo seeds at the defaults specifically** — that is the
-zero-slack configuration, and it is where fill will break first if anything is wrong.
+**Phase 4: APWorld. Done.** Implemented in `worlds/horse_riding_classic/` and verified
+against a real Archipelago install rather than a stub. What was checked:
 
-**Phase 5 — integration.** Full playthroughs: default (80 received), a low-requirement
+- 13 generation cases pass: both goal modes, both `include_horses` states, all gates at
+  zero, a 4-slot mixed multiworld, and the three validation rules rejecting the yamls
+  they are meant to reject with the right message.
+- The §4.4 pool derivation was read back out of real spoiler logs and matches the table
+  exactly, including the case where the modes diverge (collect mode at a goal of 99 stays
+  at 80 apples, while received mode goes to 99).
+- The defaults generate solo on 15 of 15 seeds, but only after Rule 4 in §4.6. Before it,
+  they failed outright. That rule is the one thing here that could not have been derived
+  on paper.
+
+**Phase 5: integration.** Full playthroughs: default (80 received), a low-requirement
 seed, a collect-mode seed, and a collect + horses seed. Verify reconnect mid-run, and
 verify a second seed does not clobber the first's save. Specifically exercise the §3.4
 matrix: reconnect to the same room mid-level (must be seamless); kill the connection, play
@@ -1077,10 +1167,10 @@ offline, check three apples, reconnect (must land on the server); connect to a *
 seed while in-level (must return to menu and start clean); relaunch the game and reconnect
 to the first room (must resume); and confirm the vanilla `Save1.ride` timestamp never
 moves across all of it. **Explicitly test the grate
-reload case from §1.8** — talk to the rebel, quit to menu, reload, and confirm the grate
+reload case from §1.8**: talk to the rebel, quit to menu, reload, and confirm the grate
 is still open and the golden apple still reachable.
 
-**Phase 6 — packaging and docs.**
+**Phase 6: packaging and docs.**
 
 ---
 
@@ -1094,18 +1184,18 @@ is still open and the golden apple still reachable.
 | A game update shifts apple IDs | Low | `tools/extract.py` regenerates the tables; IDs are also mirrored in save files |
 | Apple group unlocks have side effects beyond apples | Low | `AppleGroup.content` only toggles its own subtree; verify visually in Phase 2 |
 | Reload between the rebel dialogue and the golden apple restores the grate (vanilla bug, §1.8) | **Certain if unpatched** | Rebind the grate to `Rebel Martyr Interaction Completed` (§3.2); add to the Phase 5 test matrix |
-| Solo fill fails at `factory_access = apple_goal_requirement` (zero slack, §4.6) | Medium | Validate at generation; test solo seeds in Phase 4; document lowering `factory_access` to ~70 |
+| Solo fill fails at `factory_access = apple_goal_requirement` (zero slack, §4.6) | ~~Medium~~ **Closed** | Observed and fixed in Phase 4: Rule 4 declares the sphere-1 unlocks as early items, after which the defaults generate on 15/15 solo seeds |
 | Player lowers `apple_goal_requirement` and leaves access defaults, producing an unsatisfiable seed | High without validation | §4.6 Rule 1, with an error naming the offending option |
 | Eight of twelve apple groups do not restore after reload in vanilla (§1.5) | Medium | Mod keeps its own persisted `questCompleted` set (§2.6), which repairs this as a side effect |
-| Pool size vs. goal requirement | — | Resolved by making the cages unconditional locations (§2.5) |
+| Pool size vs. goal requirement | n/a | Resolved by making the cages unconditional locations (§2.5) |
 
 ---
 
-## Appendix A — full apple location table
+## Appendix A: full apple location table
 
 Save id, in-scene display name, and NPC group gate, grouped by region. Generated from
-`level3`. Note that save id **41 does not exist**, and id **999** is the golden apple —
-the goal, not a location.
+`level3`. Note that save id **41 does not exist**, and id **999** is the golden apple,
+the goal rather than a location.
 
 #### Intro (1 apples)
 
@@ -1237,7 +1327,7 @@ the goal, not a location.
 |---:|---|---|
 | 999 | Apple #074 | - |
 
-## Appendix B — glue factory cages
+## Appendix B: glue factory cages
 
 19 cages, `GlueFactoryCage.index` 0-18, contiguous. Cage 0 is in `GlueFactory/Interior`;
 cages 1-18 are under `GlueFactory/HorseStorage/HorseCages`. Location names
@@ -1245,18 +1335,18 @@ cages 1-18 are under `GlueFactory/HorseStorage/HorseCages`. Location names
 gated behind the `Tooth Sharpener` item.
 
 The rebel martyr, and therefore the grate over the golden apple, sits at
-`GlueFactory/HorseStorage/Enable Martyr/RebelMartyr` — past the cages, so the horse
+`GlueFactory/HorseStorage/Enable Martyr/RebelMartyr`, past the cages, so the horse
 requirement is always satisfiable from inside the region. See §1.8.
 
-## Appendix C — reconnaissance method (reproducible)
+## Appendix C: reconnaissance method (reproducible)
 
 - **Decompile:** `dotnet tool install -g ilspycmd`, then
   `ilspycmd -p -o <out> -r "<game>/Managed" "<game>/Managed/JuiceCube.HorseRidingClassic.Source.dll"`.
 - **Scene parsing:** `pip install UnityPy`, and set
   `UnityPy.config.FALLBACK_UNITY_VERSION = "6000.0.58f2"`. Release builds strip
   MonoBehaviour typetrees, so `read_typetree()` fails; instead read `obj.get_raw_data()`
-  and parse the header manually — `PPtr m_GameObject` (12 bytes), `byte m_Enabled` plus
-  align(4), `PPtr m_Script` (12 bytes), `string m_Name` (int length, bytes, align) — then
+  and parse the header manually: `PPtr m_GameObject` (12 bytes), `byte m_Enabled` plus
+  align(4), `PPtr m_Script` (12 bytes), `string m_Name` (int length, bytes, align), then
   the serialised fields in declaration order.
 - **Cross-check** against a real save at
   `%USERPROFILE%\AppData\LocalLow\Juice Cube\Horse Riding Classic\Save1.ride`. The
