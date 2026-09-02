@@ -45,6 +45,20 @@ namespace HorseRidingClassic.Archipelago
         public bool GoldenAppleTaken;
 
         /// <summary>
+        /// Whether the server has been told about the golden apple.
+        /// </summary>
+        /// <remarks>
+        /// Separate from <see cref="GoldenAppleTaken"/> because the two can
+        /// disagree for as long as the connection is down, and that gap is the
+        /// only progress in the run with no natural retry. The apple can only be
+        /// taken once, so the reconcile handshake resends the goal until this is
+        /// true. An older sidecar has it false and resends once, which costs
+        /// nothing: the status update is idempotent.
+        /// </remarks>
+        [JsonProperty("goalReported")]
+        public bool GoalReported;
+
+        /// <summary>
         /// Breeding cutscenes already played for this save.
         /// </summary>
         /// <remarks>

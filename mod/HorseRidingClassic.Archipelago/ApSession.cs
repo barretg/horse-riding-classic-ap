@@ -193,7 +193,12 @@ namespace HorseRidingClassic.Archipelago
             // 4. Recompute everything derived from the rebuilt state.
             ApState.NotifyChanged();
 
-            // 5. Make it durable, so a connection that drops immediately after
+            // 5. A goal taken while the connection was down. The golden apple
+            //    can only be collected once, so nothing else will ever raise this
+            //    again; the handshake is the retry.
+            GoalHandler.ReportGoal();
+
+            // 6. Make it durable, so a connection that drops immediately after
             //    this still leaves a consistent save behind.
             GameRefs.Save();
             SaveIsolation.Flush();
@@ -230,11 +235,24 @@ namespace HorseRidingClassic.Archipelago
             if (!clean)
             {
                 // The next connect re-runs the handshake from scratch anyway, so
-                // there is nothing to repair here beyond keeping the record.
-                ArchipelagoClient.Log("connection lost; checks will be buffered until it returns");
+                // there is nothing to repair here beyond keeping the record. Play
+                // continues: the sidecar is the offline queue, and it is already
+                // durable (PLAN.md section 3.4.4).
+                var pending = LocationSender.PendingCount;
+                ArchipelagoClient.Log(pending > 0
+                    ? "connection lost; " + pending
+                      + " checks are buffered and will be sent when it returns"
+                    : "connection lost; keep playing, checks will be buffered until it returns");
+
+                if (SaveIsolation.Sidecar.GoldenAppleTaken && !SaveIsolation.Sidecar.GoalReported)
+                {
+                    ArchipelagoClient.Log(
+                        "the goal has not reached the server yet; it will be sent on "
+                        + "the next connection");
+                }
             }
 
-            SaveIsolation.FlushIfDirty();
+            SaveIsolation.Flush();
         }
 
         /// <summary>

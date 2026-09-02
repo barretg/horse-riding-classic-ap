@@ -32,7 +32,31 @@ namespace HorseRidingClassic.Archipelago
             SaveIsolation.Flush();
 
             ArchipelagoClient.Log("goal complete: the golden apple is yours");
-            ArchipelagoClient.SendGoal();
+            ReportGoal();
+        }
+
+        /// <summary>
+        /// Tells the server about a golden apple that has been taken, if it does
+        /// not know already. Called on collection and again on every connect.
+        /// </summary>
+        public static void ReportGoal()
+        {
+            var sidecar = SaveIsolation.Sidecar;
+            if (!sidecar.GoldenAppleTaken || sidecar.GoalReported)
+            {
+                return;
+            }
+
+            if (!ArchipelagoClient.SendGoal())
+            {
+                ArchipelagoClient.Log(
+                    "the goal could not be reported while offline; it will be sent "
+                    + "on the next connection");
+                return;
+            }
+
+            sidecar.GoalReported = true;
+            SaveIsolation.Flush();
         }
     }
 }

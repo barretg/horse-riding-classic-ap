@@ -94,6 +94,13 @@ switches files, so the two runs cannot write over each other.
 
 F1 always closes the panel, including when it is showing a notice.
 
+If the server closes the connection or goes down, keep playing. Checks are held
+in your save and sent when the connection returns, and the mod keeps retrying on
+its own for as long as the server is unreachable. It stops only when the server
+answers and turns the login down, which means a wrong slot name or password.
+Even the goal is held: if you take the golden apple while offline, it is reported
+on the next connection.
+
 Settings
 --------
 

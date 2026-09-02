@@ -61,6 +61,26 @@ namespace HorseRidingClassic.Archipelago
         static int reconnectAttempt;
         static float nextReconnectAt;
 
+        /// <summary>Whether this room has ever accepted us, for failure classification.</summary>
+        static bool everConnected;
+
+        /// <summary>Consecutive logins the server answered and refused.</summary>
+        static int refusals;
+
+        /// <summary>Whether the close for the current session has been dealt with.</summary>
+        static bool closeHandled;
+
+        /// <summary>
+        /// How many refusals in a row before the mod stops trying.
+        /// </summary>
+        /// <remarks>
+        /// A refusal after a successful connection is nearly always the room
+        /// coming back up in a state that is not ready for us yet, so retrying is
+        /// right. It is not right forever: a slot that has genuinely gone needs to
+        /// stop and say so rather than knocking every thirty seconds all evening.
+        /// </remarks>
+        const int MaxRefusals = 5;
+
         public static ApConnectionState State { get; private set; }
 
         /// <summary>Human-readable status for the connect panel and the HUD.</summary>
@@ -102,6 +122,12 @@ namespace HorseRidingClassic.Archipelago
             lastPassword = password;
             wantConnection = true;
             reconnectAttempt = 0;
+            refusals = 0;
+
+            // A manual connect is a fresh set of credentials as far as this is
+            // concerned, so a refusal to it stops rather than being retried as a
+            // room that is still coming up.
+            everConnected = false;
 
             BeginConnect();
         }
@@ -109,6 +135,7 @@ namespace HorseRidingClassic.Archipelago
         static void BeginConnect()
         {
             TearDownSession();
+            closeHandled = false;
 
             State = ApConnectionState.Connecting;
             Status = "Connecting to " + lastHost + ":" + lastPort + "...";
@@ -144,7 +171,10 @@ namespace HorseRidingClassic.Archipelago
             }
             catch (Exception error)
             {
-                Post(() => FailConnect(error.Message));
+                // Nothing answered. The server being down or restarting lands
+                // here, which is the one failure that must always keep trying.
+                var message = error.Message;
+                Post(() => FailConnect(message, refused: false));
                 return;
             }
 
@@ -154,7 +184,7 @@ namespace HorseRidingClassic.Archipelago
                 var reason = failure == null || failure.Errors == null || failure.Errors.Length == 0
                     ? "connection refused"
                     : string.Join("; ", failure.Errors);
-                Post(() => FailConnect(reason));
+                Post(() => FailConnect(reason, refused: true));
                 return;
             }
 
@@ -162,17 +192,56 @@ namespace HorseRidingClassic.Archipelago
             Post(() => CompleteConnect(attempt, success));
         }
 
-        static void FailConnect(string reason)
+        /// <summary>
+        /// A connect attempt that did not produce a session.
+        /// </summary>
+        /// <param name="refused">
+        /// True when the server answered and said no, false when nothing answered
+        /// at all. The two need opposite treatment, which the old code did not
+        /// distinguish: it gave up on everything, so a server that closed the
+        /// connection and then took a few seconds to come back left the mod
+        /// permanently disconnected until the player pressed Connect by hand.
+        /// </param>
+        static void FailConnect(string reason, bool refused)
         {
             TearDownSession();
             State = ApConnectionState.Disconnected;
             Status = "Connection failed: " + reason;
             Log("connect failed: " + reason);
 
-            // A refusal is terminal for that attempt and never binds. Retrying a
-            // wrong slot name or password in a loop only annoys the server
-            // (PLAN.md section 3.4.5).
-            wantConnection = false;
+            if (!wantConnection)
+            {
+                return;
+            }
+
+            if (!refused)
+            {
+                // Nothing answered. Keep knocking: this is a server that is down,
+                // restarting, or a network that dropped, and all three come back.
+                ScheduleReconnect();
+                return;
+            }
+
+            refusals++;
+
+            // A refusal on the very first attempt is a wrong slot name or
+            // password, and retrying it in a loop only annoys the server
+            // (PLAN.md section 3.4.5). A refusal from a room that has already
+            // accepted us is usually that room still coming up.
+            if (!everConnected || refusals >= MaxRefusals)
+            {
+                wantConnection = false;
+                Status = "Connection failed: " + reason + " (giving up)";
+                if (everConnected)
+                {
+                    Log("the server refused " + refusals
+                        + " logins in a row; not retrying. Press Connect to try again.");
+                }
+
+                return;
+            }
+
+            ScheduleReconnect();
         }
 
         static void CompleteConnect(ArchipelagoSession newSession, LoginSuccessful login)
@@ -180,6 +249,8 @@ namespace HorseRidingClassic.Archipelago
             session = newSession;
             State = ApConnectionState.Connected;
             reconnectAttempt = 0;
+            refusals = 0;
+            everConnected = true;
 
             var seed = session.RoomState == null ? string.Empty : session.RoomState.Seed;
             var identity = new ApIdentity(seed, login.Team, login.Slot);
@@ -241,16 +312,41 @@ namespace HorseRidingClassic.Archipelago
 
         // --------------------------------------------------------- socket side
 
+        /// <summary>
+        /// The socket went away. Either end can start this; the server closing the
+        /// room, restarting or dropping us all arrive here.
+        /// </summary>
+        /// <remarks>
+        /// The dead session is torn down rather than left in place. Nothing good
+        /// comes of reading a closed session: its received-items replay is a
+        /// snapshot of a conversation that has ended, and anything that walked it
+        /// afterwards would be working from a list the server can no longer
+        /// confirm. Dropping it makes "we are offline" a single observable fact
+        /// instead of two that can disagree.
+        /// </remarks>
         static void OnSocketClosed(string reason)
         {
             Post(() =>
             {
+                if (closeHandled)
+                {
+                    // Tearing a session down can raise its own close. Handling it
+                    // twice would log the disconnect twice and, worse, count two
+                    // reconnect attempts for one drop.
+                    return;
+                }
+
+                closeHandled = true;
+
                 var wasClean = cleanDisconnect;
                 cleanDisconnect = false;
                 State = ApConnectionState.Disconnected;
                 Status = "Disconnected: " + reason;
-                Log("socket closed: " + reason);
+                Log(wasClean
+                    ? "disconnected: " + reason
+                    : "the server closed the connection: " + reason);
 
+                TearDownSession();
                 ApSession.OnDisconnected(wasClean);
 
                 if (wantConnection)
@@ -330,22 +426,33 @@ namespace HorseRidingClassic.Archipelago
             }
         }
 
-        public static void SendGoal()
+        /// <summary>
+        /// Reports the goal, and says whether it actually went out.
+        /// </summary>
+        /// <remarks>
+        /// The caller has to know. A goal reached while the connection is down is
+        /// the one piece of progress with no natural retry: the golden apple can
+        /// only be taken once, so if this is dropped and forgotten the run is
+        /// finished everywhere except on the server.
+        /// </remarks>
+        public static bool SendGoal()
         {
             var current = session;
             if (current == null || State != ApConnectionState.Connected)
             {
-                return;
+                return false;
             }
 
             try
             {
                 current.SetGoalAchieved();
                 Log("goal reported to the server");
+                return true;
             }
             catch (Exception error)
             {
                 Log("failed to report the goal: " + error.Message);
+                return false;
             }
         }
 

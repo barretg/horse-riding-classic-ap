@@ -36,6 +36,19 @@ namespace HorseRidingClassic.Archipelago
         /// </summary>
         public static void RebuildFromServer()
         {
+            if (ArchipelagoClient.ReceivedItems() == null)
+            {
+                // No session to replay from, which means the socket went away
+                // between connecting and getting here. Clearing now would strip
+                // every item the player holds and leave nothing to put them back:
+                // gates would slam shut, NPCs re-lock and cages re-lock, all for a
+                // connection that is already being retried. Keep what we have.
+                ArchipelagoClient.Log(
+                    "the connection went away before the item replay arrived; "
+                    + "keeping the items already applied");
+                return;
+            }
+
             appliedCount = 0;
             breedingRetired = false;
             ApState.ClearReceived();

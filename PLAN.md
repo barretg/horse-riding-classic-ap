@@ -1079,9 +1079,29 @@ needs it can find it.
 - Send `Sync` after any reconnect that follows an unclean disconnect, and re-run steps 3-5
   on the resulting replay. Cheap, and it covers a `ReceivedItems` stream truncated
   mid-flight.
-- Treat `ConnectionRefused` as terminal for that attempt: report the reason
-  (`InvalidSlot`, `InvalidPassword`, `IncompatibleVersion`) verbatim in the connect panel
-  and stay in whatever state the mod was already in. Never bind on a refusal.
+- **Tell a refusal apart from silence.** These need opposite treatment, and treating them
+  the same is what left the mod permanently offline after a server restart. A refusal is
+  the server answering and saying no (`InvalidSlot`, `InvalidPassword`,
+  `IncompatibleVersion`): report the reason verbatim, stay in whatever state the mod was
+  already in, and never bind on it. Silence is nothing answering at all, which is a server
+  that is down, restarting, or a network that dropped, and all three come back: keep
+  retrying on the backoff, indefinitely.
+- **A refusal is terminal only for a connection that has not worked yet.** A room that has
+  already accepted this slot and then refuses is nearly always still coming back up, so
+  those are retried, to a limit of five in a row before the mod stops and says so. A
+  refusal to a manual Connect stops immediately, because that is a wrong slot name or
+  password and retrying it only annoys the server.
+- **Drop the session when the socket closes.** A closed session's `ReceivedItems` replay is
+  a snapshot of a conversation that has ended, and anything walking it afterwards works
+  from a list the server can no longer confirm. Dropping it makes "we are offline" one
+  observable fact rather than two that can disagree. The corollary: the rebuild in step 3
+  must refuse to run with no session rather than clearing and finding nothing to replay,
+  which would strip every item the player holds, slam the gates shut and re-lock the NPCs
+  for a connection that is already being retried.
+- **The goal is the one thing with no natural retry.** The golden apple can be taken only
+  once, so a `StatusUpdate` dropped because the connection was down would finish the run
+  everywhere except on the server. `goldenAppleTaken` and `goalReported` are therefore
+  separate flags, and the handshake resends the goal until the server has it.
 - If the sidecar is missing or unparseable but the `.ride` file exists, rebuild
   `checkedLocations` from `CollectedApples` + `HorseCageDatas` via the generated
   `AppleTable`, mark everything unsent, and let step 2 resynchronise. A corrupt sidecar
@@ -1690,6 +1710,9 @@ game folder or an Archipelago `custom_worlds/` is a deliberate step the user tak
 | Disabling the wire trigger is not enough to stop a cage being opened | ~~Assumed sufficient~~ **Observed** | Wires could still be cut with no Tooth Sharpener. The trigger's object is deactivated as well, and `CageOpened` itself refuses, which is the method the scene event actually calls (§2.5) |
 | Breeding cutscenes keep firing after the goal, as other players release apples | ~~Not considered~~ **Observed** | The queue is retired once the golden apple is taken, and the counter fast-forwarded so it cannot come back (§3.2) |
 | A notice the player cannot dismiss holds the connect panel open | ~~Not considered~~ **Observed** | The panel is drawn from `panelOpen` alone; the panel key closes it, and closing counts as having read the notice (§3.5) |
+| The server closes the connection and the first retry finds it still down, so the mod gives up permanently | ~~Not considered~~ **Observed** | A failure with no answer is retried indefinitely; only a refusal can be terminal, and only for a connection that has not worked yet (§3.4.5) |
+| The socket dies between connecting and the item replay, and the rebuild clears everything with nothing to replay | ~~Not considered~~ **Observed** | The rebuild refuses to run with no session and keeps the items already applied (§3.4.5) |
+| The golden apple is taken while the connection is down, and the goal never reaches the server | ~~Not considered~~ **Observed** | `goalReported` is tracked separately from `goldenAppleTaken` and the handshake resends until the server has it (§3.4.5) |
 | A game update renames a patched method or private field | Low | `PatchSanity.Verify` lists everything that moved and skips patching rather than half-patching |
 
 ---

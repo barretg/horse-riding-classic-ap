@@ -223,3 +223,38 @@
   happened.
 
 * Both `build/` artifacts are rebuilt. Neither has been installed anywhere.
+
+### Server-side disconnects
+
+Four holes, one of them the reason a closed connection did not come back on its
+own.
+
+* **The mod gave up permanently the moment a retry failed.** Every failed connect
+  ran the same path and cleared the "keep trying" flag, so a server that closed
+  the connection and took more than two seconds to come back left the mod offline
+  until Connect was pressed by hand. A failure with nothing answering (server
+  down, restarting, network dropped) is now retried indefinitely on the backoff.
+  Only a refusal, where the server answers and turns the login down, can be
+  terminal, and only for a connection that has not worked yet. A room that has
+  already accepted this slot gets five retries before the mod stops and says so.
+
+* **The dead session was left in place.** Its received-items replay is a snapshot
+  of a conversation that has ended, so anything that walked it afterwards was
+  working from a list the server could no longer confirm. It is torn down when the
+  socket closes, which makes "offline" one fact instead of two that can disagree.
+
+* **Losing the socket at the wrong moment stripped every item.** The rebuild on
+  connect clears received state and replays the server's list. If the socket died
+  in between, there was no list, so it cleared and applied nothing: gates shut,
+  NPCs re-locked, cages re-locked, for a connection that was already being
+  retried. It now refuses to run with no session and keeps what is applied.
+
+* **A goal taken while offline was lost.** The golden apple can only be collected
+  once, so nothing would ever raise it again, and the run was finished everywhere
+  except on the server. `goalReported` is tracked separately from
+  `goldenAppleTaken`, and the reconcile handshake resends the goal until the
+  server has it.
+
+Checks were already safe: they are written to the sidecar before the packet goes
+out and resent on the next handshake. The log now says how many are buffered when
+the connection drops.
