@@ -18,9 +18,6 @@ namespace HorseRidingClassic.Archipelago
     {
         static int appliedCount;
 
-        /// <summary>Received apples at the last breeding trigger.</summary>
-        static int lastBreedingApples;
-
         public static int AppliedCount
         {
             get { return appliedCount; }
@@ -35,10 +32,6 @@ namespace HorseRidingClassic.Archipelago
             appliedCount = 0;
             ApState.ClearReceived();
             SyncFromSession(silent: true);
-
-            // Whatever the run was already at is the baseline: reconnecting must
-            // not fire a breeding cutscene for every apple received so far.
-            lastBreedingApples = ApState.ReceivedApples;
         }
 
         /// <summary>Applies anything the server has sent since the last call.</summary>
@@ -50,7 +43,6 @@ namespace HorseRidingClassic.Archipelago
                 return;
             }
 
-            var applesBefore = ApState.ReceivedApples;
             var changed = false;
 
             for (var index = appliedCount; index < items.Count; index++)
@@ -73,51 +65,87 @@ namespace HorseRidingClassic.Archipelago
             }
 
             ApState.NotifyChanged();
-
-            if (!silent)
-            {
-                TriggerBreedingIfDue(applesBefore);
-            }
         }
 
         /// <summary>
-        /// The breeding cutscene, redirected from collected apples to received
-        /// ones (PLAN.md section 3.2). Picking an apple up no longer earns a
-        /// horse, because picking one up no longer gives you an apple.
+        /// How many breeding cutscenes the received apples have earned in total.
         /// </summary>
-        static void TriggerBreedingIfDue(int applesBefore)
+        /// <remarks>
+        /// Breeding is redirected from collected apples to received ones
+        /// (PLAN.md section 3.2): picking an apple up no longer earns a horse,
+        /// because picking one up no longer gives you an apple.
+        /// <para>
+        /// Vanilla skips the trigger on the very last apple so the ending is not
+        /// interrupted by a breeding menu. Capping the count one short of the
+        /// pool reproduces that without the side effect the old inline check had,
+        /// where receiving the whole pool in one go tripped the "at the end
+        /// already" test and cancelled every horse the player was owed.
+        /// </para>
+        /// </remarks>
+        static int BreedsEarned()
         {
             var needed = GameRefs.ApplesNeededForBreeding;
-            if (needed <= 0 || !ApSession.InGame)
+            if (needed <= 0)
             {
-                return;
+                return 0;
             }
 
-            var now = ApState.ReceivedApples;
-            if (now <= applesBefore)
-            {
-                return;
-            }
-
-            // Vanilla skips the trigger on the very last apple, so the ending is
-            // not interrupted by a breeding menu. The pool size is the equivalent
-            // ceiling here.
+            var apples = ApState.ReceivedApples;
             var ceiling = ApState.Options.ApplesInPool;
-            var crossed = now / needed > lastBreedingApples / needed;
-            if (!crossed || now == 0 || (ceiling > 0 && now >= ceiling))
+            if (ceiling > 0 && apples > ceiling - 1)
             {
-                lastBreedingApples = now;
+                apples = ceiling - 1;
+            }
+
+            return apples <= 0 ? 0 : apples / needed;
+        }
+
+        /// <summary>
+        /// Hands over one owed horse per breeding, in order, as fast as the game
+        /// will take them.
+        /// </summary>
+        /// <remarks>
+        /// A queue rather than a single trigger, because received apples arrive in
+        /// bursts in a way collected ones never did: ten at once from a released
+        /// hoard, or a hundred replayed on the connect after an evening offline.
+        /// Each of those is a horse the player is owed, and firing the cutscene
+        /// once would quietly eat the rest.
+        /// <para>
+        /// The latch is the game's own New Horse Owed flag, which the breeding
+        /// menu clears when it finishes. Waiting on it means the next horse is
+        /// offered when the last one is done, and never while a cutscene is on
+        /// screen. Anything still owed when the game is closed is still owed on
+        /// the next load, because the counter is in the sidecar and the flag is
+        /// in the save.
+        /// </para>
+        /// </remarks>
+        public static void PumpBreeding()
+        {
+            if (!ApSession.InGame || !ApSession.CanPlay)
+            {
                 return;
             }
 
-            lastBreedingApples = now;
+            var sidecar = SaveIsolation.Sidecar;
+            var earned = BreedsEarned();
+            if (sidecar.BreedsDelivered >= earned)
+            {
+                return;
+            }
 
             var newHorseOwed = GameRefs.NewHorseOwed;
-            if (newHorseOwed != null)
+            if (newHorseOwed == null || newHorseOwed.Value)
             {
-                newHorseOwed.Value = true;
+                // Either no apple has loaded to lend us the reference yet, or a
+                // breeding is already owed and possibly on screen. Both are
+                // "come back next frame".
+                return;
             }
 
+            sidecar.BreedsDelivered++;
+            SaveIsolation.Flush();
+
+            newHorseOwed.Value = true;
             GameRefs.Save();
 
             var manager = GameManager.Instance;
@@ -141,6 +169,7 @@ namespace HorseRidingClassic.Archipelago
                 GlueFactoryCagePatches.RefreshAll();
                 AppleGatePatches.RefreshAll();
                 RebelMartyrPatches.RefreshAll();
+                DoctorEvilPatches.RefreshAll();
             }
             catch (Exception error)
             {

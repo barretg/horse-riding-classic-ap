@@ -244,6 +244,7 @@ namespace HorseRidingClassic.Archipelago.Data
             { 36, "Wizard" },
             { 37, "Wizard" },
             { 38, "Wizard" },
+            { 39, "Bear Spray" },
             { 72, "Free Horse" },
             { 30, "Roulette" },
             { 31, "Roulette" },
@@ -251,13 +252,17 @@ namespace HorseRidingClassic.Archipelago.Data
             { 33, "Gorge Race" },
             { 35, "Dare Devil" },
             { 43, "Jailor" },
+            { 47, "Mole Miner" },
             { 59, "Horseboy" },
             { 46, "Sacrifice" },
-            { 51, "God" },
+            { 51, "???" },
+            { 92, "Dentist" },
             { 93, "Metal Horse Race" },
             { 55, "City Race" },
             { 56, "City Race" },
             { 57, "City Race" },
+            { 60, "Construction Horse" },
+            { 85, "Doctor Evil" },
         };
 
         /// <summary>Apple save id to region and in-scene name. Display and logging only.</summary>
@@ -381,12 +386,17 @@ namespace HorseRidingClassic.Archipelago.Data
             { 9942016, "Jailor" },
             { 9942017, "Horseboy" },
             { 9942018, "City Race" },
-            { 9942019, "God" },
+            { 9942019, "???" },
             { 9942020, "Sacrifice" },
             { 9942021, "Metal Horse Race" },
+            { 9942030, "Bear Spray" },
+            { 9942031, "Mole Miner" },
+            { 9942032, "Construction Horse" },
+            { 9942033, "Doctor Evil" },
+            { 9942034, "Dentist" },
         };
 
-        /// <summary>The 12 NPC unlock item names, in APWorld order.</summary>
+        /// <summary>The 12 AppleGroup unlock item names, in APWorld order.</summary>
         public static readonly string[] NpcUnlocks =
         {
             "Crystals",
@@ -398,7 +408,7 @@ namespace HorseRidingClassic.Archipelago.Data
             "Jailor",
             "Horseboy",
             "City Race",
-            "God",
+            "???",
             "Sacrifice",
             "Metal Horse Race",
         };

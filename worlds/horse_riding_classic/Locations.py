@@ -25,7 +25,14 @@ class AppleData(NamedTuple):
     display_name: str
     """The in-scene GameObject name, e.g. ``Apple #079``."""
     unlock_item: Optional[str]
-    """NPC unlock item required for this apple to spawn at all, if any."""
+    """Unlock item required before this apple can be obtained at all, if any.
+
+    Two shapes of gate share this field. Twelve of them are AppleGroups, where
+    the item is one of three apples that do not exist until the NPC's quest is
+    finished. The other five are single apples that an NPC or an obstacle stands
+    in front of; there the mod gates the NPC rather than the apple, because most
+    of those interactions fire once and cannot be replayed (PLAN.md section 1.9).
+    """
 
     @property
     def name(self) -> str:
@@ -61,7 +68,7 @@ APPLES: List[AppleData] = [
     AppleData(36, "Forest", "Apple #073", "Wizard"),
     AppleData(37, "Forest", "Apple #072", "Wizard"),
     AppleData(38, "Forest", "Apple #071", "Wizard"),
-    AppleData(39, "Forest", "Apple #054", None),
+    AppleData(39, "Forest", "Apple #054", "Bear Spray"),
     AppleData(45, "Forest", "Apple #065", None),
     AppleData(72, "Forest", "Apple #070", "Free Horse"),
     # Western (25)
@@ -86,7 +93,7 @@ APPLES: List[AppleData] = [
     AppleData(42, "Western", "Apple #089", None),
     AppleData(43, "Western", "Apple #095", "Jailor"),
     AppleData(44, "Western", "Apple #076", None),
-    AppleData(47, "Western", "Apple #086", None),
+    AppleData(47, "Western", "Apple #086", "Mole Miner"),
     AppleData(59, "Western", "Apple #094", "Horseboy"),
     AppleData(83, "Western", "Apple #100", None),
     AppleData(84, "Western", "Apple #099", None),
@@ -95,7 +102,7 @@ APPLES: List[AppleData] = [
     AppleData(48, "Farm", "Apple #025", None),
     AppleData(49, "Farm", "Apple #037", None),
     AppleData(50, "Farm", "Apple #041", None),
-    AppleData(51, "Farm", "Apple #047", "God"),
+    AppleData(51, "Farm", "Apple #047", "???"),
     AppleData(52, "Farm", "Apple #033", None),
     AppleData(54, "Farm", "Apple #032", None),
     AppleData(73, "Farm", "Apple #042", None),
@@ -108,7 +115,7 @@ APPLES: List[AppleData] = [
     AppleData(80, "Farm", "Apple #039", None),
     AppleData(81, "Farm", "Apple #044", None),
     AppleData(82, "Farm", "Apple #045", None),
-    AppleData(92, "Farm", "Apple #026", None),
+    AppleData(92, "Farm", "Apple #026", "Dentist"),
     AppleData(93, "Farm", "Apple #048", "Metal Horse Race"),
     AppleData(94, "Farm", "Apple #028", None),
     AppleData(95, "Farm", "Apple #034", None),
@@ -123,7 +130,7 @@ APPLES: List[AppleData] = [
     AppleData(56, "City", "Apple #023", "City Race"),
     AppleData(57, "City", "Apple #024", "City Race"),
     AppleData(58, "City", "Apple #002", None),
-    AppleData(60, "City", "Apple #011", None),
+    AppleData(60, "City", "Apple #011", "Construction Horse"),
     AppleData(61, "City", "Apple #014", None),
     AppleData(62, "City", "Apple #015", None),
     AppleData(63, "City", "Apple #016", None),
@@ -134,7 +141,7 @@ APPLES: List[AppleData] = [
     AppleData(68, "City", "Apple #007", None),
     AppleData(69, "City", "Apple #008", None),
     AppleData(70, "City", "Apple #003", None),
-    AppleData(85, "City", "Apple #005", None),
+    AppleData(85, "City", "Apple #005", "Doctor Evil"),
     AppleData(86, "City", "Apple #013", None),
     AppleData(87, "City", "Apple #009", None),
     AppleData(88, "City", "Apple #010", None),

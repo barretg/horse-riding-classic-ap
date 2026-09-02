@@ -66,6 +66,10 @@ namespace HorseRidingClassic.Archipelago
             // change, which is what makes it safe to do unconditionally.
             ItemApplier.RefreshWorld();
 
+            // After the refresh, so a breeding that loads a new scene does it
+            // with the world already in the state the items describe.
+            ItemApplier.PumpBreeding();
+
             LocationSender.Flush();
 
             if (Input.GetKeyDown(ApConfig.PanelKey.Value))

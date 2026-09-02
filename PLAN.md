@@ -151,35 +151,19 @@ event-driven unlock that already has a clean on/off API.
 and the table above came back exactly right: twelve groups, twelve distinct ids,
 each driven by the trigger listed. Separately, walking the parent chain of all 100
 `Apple` components in `level3` found exactly **20** inside an `AppleGroup` content
-subtree, matching `Locations.py` apple for apple. `GodAppleGroup` really is the
-`God` NPC in the Farm and not the `Dentist`, who is a separate NPC in the same
-scene with no group of its own.
+subtree, matching `Locations.py` apple for apple.
 
 **Apples with a prerequisite that is not an AppleGroup.** Some NPCs gate a single
-apple without going through the group system at all, so the apple is an ordinary
-location with no unlock item. Two confirmed, identified by world position, since
-apples live in `level3` while the NPCs live in the area scenes:
+apple without going through the group system at all. An earlier revision of this
+section found two of them and concluded they needed no item, because both looked
+like ordinary in-region activities. That conclusion was wrong on the second half:
+there are five, and each one needs an unlock, because the interaction that frees
+the apple can only happen once. The full treatment is §1.9.
 
-| Apple | Save id | Region | Gated by |
-|---|---:|---|---|
-| `Apple #026` | 92 | Farm | The `Dentist`, whose dialogue opens `CupboardDoor` (24m away, six times nearer than any other apple) |
-| `Apple #005` | 85 | City | `Doctor Evil` and the `RunningBuildingSequence` (77m; also the nearest apple to the sequencer) |
-
-For Archipelago logic this changes nothing: both are in-region activities with no
-cross-region prerequisite, which is exactly the case §2.6 already covers. Neither
-apple is missing from the location table, and neither needs an item.
-
-**What does need checking is persistence, and one of them looks wrong.** The
-Dentist writes no save entry at all, so a reload makes the dentist talkable again
-and the cupboard reopenable, which is safe. `Doctor Evil` is the opposite: its
-dialogue *does* set a `BoolSaveEntry` and swaps itself for a `Doctor Evil
-(Grieving)` variant, while `RunningBuildingSequence.phase` is a plain `public int`
-reset to zero by `Start()` on every load. If reaching the apple needs the building
-past phase 0, and only Doctor Evil can advance it, then reloading between the
-conversation and the apple strands `Apple #005` permanently. That is the same
-failure class as the grate bug in §1.8, and it is unproven rather than confirmed:
-what advances `phase`, and whether the apple is really behind it, has to be settled
-in Phase 0 with the game running. **Do not close Phase 0 without answering it.**
+`GodAppleGroup` is the `God` NPC in the Farm, not the `Dentist`, who is a separate
+NPC in the same scene with no group of its own. The `God` NPC's item is named
+`???`, after what the game calls it on screen rather than what the GameObject and
+its save entry call it.
 
 The completed save file also confirms a matching set of persisted quest booleans
 (`CrystalsFinished`, `AppleJackpotWon`, `GorgeRaceWon`, `thrilHunterDead`,
@@ -207,6 +191,10 @@ The other eight are disabled on start with no scene-level restore path found, so
 depend on their quest objects re-firing (or, in vanilla, may simply not come back). The
 mod must therefore **not** rely on the vanilla restore paths. See §3.2, where the mod
 keeps its own persisted quest-completion set.
+
+**These twelve are not the whole set of gated apples.** Five more NPCs gate one
+apple each without going through `AppleGroup` at all, which is why this section
+missed them. See §1.9.
 
 ### 1.6 The glue factory cages (authoritative)
 
@@ -276,13 +264,88 @@ The full vanilla chain, recovered by parsing the `EnableRebelMartyr` fields and 
 **So horses are strictly *before* the grate, and the golden apple is strictly *after* it.**
 `include_horses` is therefore satisfiable exactly as specified, with no split needed.
 
-**Latent vanilla bug worth knowing about.** The object `Enable Golden Apple Grate` is an
-`EnabledIfBoolSaveEntry` configured as `enableIf = false`, `saveEntry = Golden Apple Collected`,
-`target = Grate`, i.e. `Grate.SetActive(!GoldenAppleCollected)`. It re-runs on `Start` and
-on every value change. So if the player talks to the rebel and then **reloads before
-collecting the golden apple, the grate comes back**, and `EnableRebelMartyr` will not
-re-show the martyr, because `interactionCompleted` is now true. The mod must not inherit
-this: see §3.2, where the grate is rebound to `Rebel Martyr Interaction Completed` instead.
+**There are three grates in the factory, and every one of them has a `target`
+GameObject named exactly `Grate`.** Telling them apart by that name is not
+possible; they are distinguished only by the save entry each is bound to. This
+was got wrong on the first pass and cost a live softlock, so the table is worth
+stating once, in full:
+
+| Path | Bound to | Meaning |
+|---|---|---|
+| `GlueFactory/Interior/Pipe/Grate` | `Intro Grate Opened`, `enableIf = false` | The **first** grate. Opened by driving into a powerbox the `IntroRebel` switches on, as part of the factory's tutorial. |
+| `GlueFactory/HorseStorage/Pipe/Grate` | nothing at all | The **last** grate before the golden apple. The rebel martyr blows it up with a plain `SetActive(false)`. |
+| `GlueFactory/EscapePipe/Enable Golden Apple Grate/Grate` | `Golden Apple Collected`, `enableIf = false` | The way *out*, after the apple. Opens on its own when the apple is taken. |
+
+**Latent vanilla bug worth knowing about.** It is the middle row. The martyr
+opens that grate through a UnityEvent with no save entry behind it, so the grate
+is active again on the next load, while `Rebel Martyr Interaction Completed` is
+true and `EnableRebelMartyr` therefore refuses to bring the martyr back. A player
+who talks to the rebel and **reloads before collecting the golden apple** is
+sealed one room short of the ending with nothing left to interact with. The mod
+must not inherit this: see §3.2, where the grate is re-derived from
+`Rebel Martyr Interaction Completed` on every refresh.
+
+The third row is left entirely to vanilla. It is the exit, not an obstacle, and
+`Golden Apple Collected` is set by a `TriggerEnterEvent` on the golden apple
+itself rather than by `Apple.SetCollected`, so the mod's inversion does not touch
+it. The first row is opened early on purpose; see §2.11.
+
+### 1.9 The single-apple NPCs (authoritative)
+
+The first pass found the twelve `AppleGroup` NPCs because they announce
+themselves: an `AppleGroupEvent.Activate` call in the dialogue's
+`dialogueConfirmed` list. NPCs that gate **one** apple do not announce anything.
+They just move, explode or open something, and an ordinary `level3` apple that
+was always in the scene becomes reachable. Nothing in the data links the two.
+
+Recovered by dumping every `NPCDialogue` in `level6`-`level15` with its
+persistent calls resolved, then matching world positions against the 100 apples
+in `level3` (all scenes load additively into one coordinate space, so the
+positions are directly comparable):
+
+| NPC | Scene | What talking to them does | Persists as | Apple | Anchor |
+|---|---|---|---|---|---|
+| `Dentist` | Farm | Plays `TeethCleaning`, opens the `Cupboard` door | **nothing** | id 92, `Apple #026` | 7m from `Cupboard`, 24m from the NPC, next nearest apple 140m |
+| `Doctor Evil` | City | `RunningBuildingSequencer.PhaseValueChange()`, swaps in `Doctor Evil (Grieving)` | `Doctor Evil Save` | id 85, `Apple #005` | 77m from the NPC, next nearest 295m |
+| `Construction Horse` | City | Opens `CraneHookClosed` -> `CraneHookOpen`, removes `ExplodingRock`, swaps in `(Fired)` | `ConstructionHorseSave` | id 60, `Apple #011` | **6.9m from `CraneHookClosed`**, next nearest 176m |
+| `CaveBear` | Forest | Bear leaves the cave, collider removed | `BearLeft` | id 39, `Apple #054` | 33m from the NPC, next nearest 277m |
+| `MoleMiner` | Western | `MineShortcut.ExplodeBlockade()` on three rock frames | `ChucksplosionHappened` | id 47, `Apple #086` | **43m from the `Frame_1 (2)` blockade**, next nearest apple to any blockade 175m |
+
+**Positions here are full TRS, not summed local positions.** The distinction is
+not academic: the crane is the one hierarchy in the game with a rotated parent,
+and summing local positions put its hook 164m away in the wrong direction.
+Reading it that way attributed the apple to `Apple #015` (id 62), which is
+simply an apple lying on the roof next to the construction horse and is not
+gated by anything. `tools/`-adjacent analysis scripts that ignore rotation are
+fine for the unrotated group objects everywhere else and wrong here.
+
+The real chain is worth stating, because it is unusually literal: `Apple #011`
+sits **inside the closed crane hook**, 190m up. `CraneHookOpen` is the same hook
+with the jaws 3.3m lower, and `ExplodingRock` is directly below it in the same
+x/z column at y = -76, removed by the same save entry. Talking to the horse opens
+the jaws, the apple falls to where the rock was, and only then can it be picked
+up.
+
+The mine is the same shape of answer. The cave is a branching tunnel holding
+three apples (ids 25, 34 and 47), but only **one** of them is behind a blockade:
+id 47 is 43m from the rock frame at (-42, -107, 1635), and the other two are
+229m and 512m from the nearest frame, in branches reachable from the well.
+The miner himself stands inside the cave, so the entrance is not what he opens.
+
+**Also confirmed while looking:** `God` and `Dentist` are two different NPCs in
+the Farm, not one mislabelled one. `HorseGPT`'s apple is a prop, and is not an
+`Apple` component. No apple locations are missing from Appendix A; all 100
+`Apple` components live in `level3` and exactly 20 of them are inside `AppleGroup`
+content subtrees.
+
+**A second latent vanilla bug, and a worse one than the grate.**
+`RunningBuildingSequence.phase` is a plain `public int` that `Start()` resets to
+zero on every load, and the *only* call to `PhaseValueChange()` anywhere in the
+game is the one line in Doctor Evil's dialogue. `Doctor Evil Save` does persist,
+and it drives an `EnabledIfBoolSaveEntry` that hides `Evil Building Idle` and
+swaps the doctor for the grieving variant. So talking to Doctor Evil and then
+reloading leaves a doctor who has already been talked to, a building that has
+forgotten it, and `Apple #005` stranded. See §3.2.
 
 ---
 
@@ -407,16 +470,23 @@ crystals, hit the jackpot, and so on. A group's apples become collectible only w
 questCompleted[group]  &&  itemReceived[group]
 ```
 
-Order does not matter. Completing the race before the item arrives is not wasted effort:
-the apples appear the moment the item lands, and vice versa. This is deliberately
-forgiving: the alternative (locking the NPC itself until the item arrives) would be
-tidier-looking but would let a player grind out a race that silently does nothing, and
-would risk dead ends around one-shot quest objects.
+Order does not matter *to the apples*. Completing the race before the item arrives is
+not wasted effort: the apples appear the moment the item lands, and vice versa.
+
+**Superseded in part by §2.10.** This section originally rejected locking the NPC
+itself, on the grounds that it would let a player grind out a race that silently
+did nothing. Play testing found the opposite problem, and a worse one: the
+one-shot quest objects this section worried about are not a hypothetical, they are
+most of the twelve, and talking to them early destroys the location. The NPC is now
+locked. The AND described here still stands and still does its job, because the
+quest can be finished in the same session the item arrives and the group must then
+be re-shown without anything else poking it.
 
 For Archipelago logic this changes nothing: quests are ordinary in-region activities with
-no cross-region prerequisites, so a group's apple locations are in logic at
-`region access && has(NPC item)`, and the quest is a matter of play. §1.5 confirms none of
-the twelve quests depend on anything outside its own region.
+no cross-region prerequisites, so a gated apple location is in logic at
+`region access && has(unlock item)`, and the quest is a matter of play. §1.5 confirms none
+of the twelve quests depend on anything outside its own region, and §1.9 the same for the
+five single-apple gates.
 
 **Implementation note: do not trust the vanilla restore paths.** Only four of the twelve
 groups reliably re-enable themselves after a reload (§1.5). The mod therefore keeps its
@@ -511,6 +581,62 @@ pixels-per-unit is scaled by the width ratio. Only sprites named `Apple` are
 touched, so a mismatched image cannot silently repaint something else.
 `tools/export_apple_texture.py` writes the original out for editing.
 
+### 2.10 Locked NPCs cannot be talked to at all
+
+§2.6 gates the *apples*. That is not enough on its own, and playtesting found the
+gap: the quest still runs, and running it is destructive.
+
+`NPCDialogue` starts on `OnTriggerEnter`. There is no prompt and no button, so
+riding into an NPC **is** the interaction, and a player exploring an area they
+have just unlocked will trigger every NPC in it whether they meant to or not. On
+`dialogueConfirmed` most of these NPCs disable themselves and enable a post-quest
+variant, and eleven of them write a `BoolSaveEntry` while doing it. The mod cannot
+undo any of that. So an NPC talked to before its item arrives is an NPC that has
+been spent: the apples never appear, the NPC never returns, and the location is
+dead for the rest of the run.
+
+Two are worse than dead. The Horseboy `Duel Partner` teleports the player into a
+high noon shootout, which is where this was first noticed. Doctor Evil advances
+the building sequence described in §1.9, whose phase is not saved.
+
+**Decision: an NPC whose unlock item has not arrived does not respond.** The
+`OnTriggerEnter` prefix returns false and nothing happens at all.
+
+The exclamation point over a locked NPC becomes a **red cross**, generated in
+code rather than shipped as an asset, and sized from the sprite it replaces so it
+lands in the same place. Without it the gate is invisible and reads as the game
+being broken; with it, the reason is legible from horseback. It reverts to the
+exclamation point the moment the item lands.
+
+This is a real restriction and it is worth being honest that it costs something:
+the "quest first, item later" order that §2.6 allows for apple groups is no longer
+available for the NPC half. The alternative is losing apples permanently, which is
+not a trade.
+
+`Crystals` and `Roulette` are the two unlocks with no NPC behind them. Neither
+needs this: the crystals and the jackpot are repeatable-in-effect, and §2.6's
+persisted quest record already handles either order for both.
+
+### 2.11 The factory's first grate opens on arrival
+
+Per the table in §1.8, the grate at `GlueFactory/Interior/Pipe/Grate` is vanilla's
+tutorial: the `IntroRebel` switches on a powerbox, the player drives into it, and
+`Intro Grate Opened` flips.
+
+That sequence is fine the first time through a linear game and hostile in a
+randomiser, where the factory is somewhere the player arrives at with an errand,
+the grate is lethal to touch, and the route to the caged horses runs straight
+through it. The door into the factory already cost `factory_access` apples; the
+very next obstacle is not a second gate worth having.
+
+**Decision: force that grate open once received apples reach `factory_access`.**
+Below the threshold vanilla decides, so the tutorial still works for anyone who
+gets there another way. The mod does not write `Intro Grate Opened`; it asserts
+the grate's state directly, so nothing about the save changes.
+
+Only that grate. The last grate before the golden apple stays exactly as designed,
+opened by the rebel martyr, who appears on the goal condition.
+
 ---
 
 
@@ -564,6 +690,24 @@ alternative but adds a dependency for little gain at this scale.
    original calls `GameManager.Instance.LoadBreeding()` when
    `TotalCollected % applesNeededForBreeding == 0`; redirect this to fire on
    `ApState.ReceivedApples` crossing the same multiple, from `ItemApplier`.
+
+   **It has to be a queue, not a trigger.** Received apples arrive in bursts in a
+   way collected ones never did: ten at once when someone releases a hoard, or a
+   hundred replayed on the connect after an evening offline. Each of those is a
+   horse the player is owed. `ItemApplier` therefore compares breeds *earned*
+   (`ReceivedApples / applesNeededForBreeding`) against breeds *delivered*, which
+   is persisted in the sidecar, and hands over one per frame that the game will
+   take one. The latch is the game's own `New Horse Owed` flag, which
+   `HorseBreedingMenu` clears when a breeding finishes and `GameManager.LoadGame`
+   reads to route straight back into the breeding scene. Waiting on it means the
+   next horse is offered when the last is done, never over the top of a cutscene,
+   and anything still owed at quit is still owed on the next load.
+
+   Vanilla skips the trigger on the very last apple so the ending is not
+   interrupted; the count is capped one short of the pool to match. That cap is
+   applied to the apple count rather than used as an "are we at the end" test,
+   which is what an earlier revision did, and which cancelled every owed horse at
+   once if the whole pool arrived in a single burst.
 
 **Prefix on `AppleGate.OnCollectedApplesChanged` and `AppleGate.Update`.** Replace the
 `collectedApples.TotalCollected` read with `ApState.ReceivedApples` (§2.4, always
@@ -631,13 +775,41 @@ Subscribe the recompute to `ApState` changes too, not only to `horseCageDatas.Va
 Otherwise receiving the apple that satisfies the goal will not make the martyr appear
 until some cage state changes.
 
-**The grate: rebind it, and do not inherit the vanilla bug (§1.8).** Patch the
-`EnabledIfBoolSaveEntry` on `Enable Golden Apple Grate` so its `saveEntry` is
-`Rebel Martyr Interaction Completed` rather than `Golden Apple Collected`. The simplest
-robust form is a `Check()` prefix that matches on that specific component and sets
-`target.SetActive(!RebelMartyrInteractionCompleted.Value)`. Without this, a reload between
-talking to the rebel and taking the apple restores the grate with no way to reopen it,
-which in a randomiser is an unrecoverable run, not a minor annoyance.
+**Reassert the martyr's grate from the flag that persisted (§1.8).** Folded into
+the same `EnableRebelMartyr` refresh: whenever `Rebel Martyr Interaction Completed`
+is true, walk up to `HorseStorage` and force `Pipe/Grate` inactive. That grate is
+opened by a UnityEvent with no save entry, so a reload between talking to the rebel
+and taking the apple restores it with no way to reopen it, which in a randomiser is
+an unrecoverable run rather than a minor annoyance.
+
+Identify grates by the **save entry they are bound to**, never by the target's
+name. All three factory grates have a target named exactly `Grate`, and an
+earlier revision of this patch matched on that name, caught the tutorial grate as
+well as the intended one, and welded the route to the caged horses shut for the
+whole run.
+
+**Prefix on `EnabledIfBoolSaveEntry.Check` for the intro grate (§2.11).** Matches
+on `saveEntry.name == "Intro Grate Opened"` and forces the target inactive once
+received apples reach `factory_access`. Below the threshold it defers to vanilla.
+Nothing is written to the save.
+
+**Prefix on `NPCDialogue.OnTriggerEnter` (§2.10).** Returns `false` when the NPC's
+unlock item has not been received, so the conversation never starts and none of
+its one-shot events fire. Unbound sessions are never gated, or a fresh install
+would look broken before the first connect.
+
+A postfix on `NPCDialogue.Update` keeps the marker in step, swapping the
+`ExclamationPoint` sprite renderer between the game's exclamation mark and a
+generated red cross. Riding the NPC's own `Update` avoids a registry: it already
+runs once a frame for exactly the objects that matter, and the work is a
+dictionary lookup and a bool compare unless the answer changed. `OnDisable` drops
+the cache entry, which is also what stops it accumulating destroyed NPCs.
+
+**Postfix on `RunningBuildingSequence.Start`, plus a per-frame reassert (§1.9).**
+If `Doctor Evil Save` is true and `phase` is still 0, call `PhaseValueChange()`
+once, exactly as the dialogue would have. Done from the refresh rather than from
+`Start`, because the sequencer's `Start` can run before the save entries finish
+loading, where a false flag means "not loaded yet" rather than "not talked to".
 
 **Prefix on `WinScreen.OnValueChanged`.** Return `false` unconditionally. The vanilla
 "all 100 apples collected" win condition is replaced by the golden-apple goal, driven
@@ -936,7 +1108,7 @@ if goal_condition == apples_received:
 else:                                             # apples_collected
     apple_items = max_access                      # == min(requirement, max_access) under Rule 1
 
-filler_items = 118 - apple_items - 12 - 1
+filler_items = 118 - apple_items - 17 - 1
 ```
 
 In collect mode this is exactly `min(apple_goal_requirement, max_access)`, which is the
@@ -953,22 +1125,27 @@ guard against the two rules drifting apart later.
 | Item | Count | Classification |
 |---|---:|---|
 | `Apple` | `apple_items` above (default **80**) | Progression (**not** `progression_skip_balancing`, since the gates need them flowing steadily) |
-| 12 NPC unlocks: `Crystals`, `Wizard`, `Free Horse`, `Roulette`, `Gorge Race`, `Dare Devil`, `Jailor`, `Horseboy`, `City Race`, `God`, `Sacrifice`, `Metal Horse Race` | 12 | Progression |
+| 12 group unlocks: `Crystals`, `Wizard`, `Free Horse`, `Roulette`, `Gorge Race`, `Dare Devil`, `Jailor`, `Horseboy`, `City Race`, `???`, `Sacrifice`, `Metal Horse Race` | 12 | Progression |
+| 5 single-apple unlocks (§1.9): `Bear Spray`, `Mole Miner`, `Construction Horse`, `Doctor Evil`, `Dentist` | 5 | Progression |
 | `Tooth Sharpener` | 1 | Progression |
-| **`A Carrot`** | `105 - apple_items` (default **25**) | Filler |
+| **`A Carrot`** | `100 - apple_items` (default **20**) | Filler |
 | | **118** | |
+
+Item ids for the five late additions start at `ITEM_BASE_ID + 30` rather than
+continuing the `+10` block, so the twelve group unlocks keep the ids they
+shipped with. Location ids are untouched.
 
 Worked examples, with the default access values `20 / 40 / 60 / 80` unless noted:
 
 | Goal mode | Requirement | Access | `max_access` | Apples | Carrots |
 |---|---:|---|---:|---:|---:|
-| received | 80 | defaults | 80 | 80 | 25 |
-| collected | 80 | defaults | 80 | 80 | 25 |
-| received | 99 | defaults | 80 | **99** | 6 |
-| collected | 99 | defaults | 80 | **80** | 25 |
-| collected | 90 | `20/40/60/70` | 70 | **70** | 35 |
+| received | 80 | defaults | 80 | 80 | 20 |
+| collected | 80 | defaults | 80 | 80 | 20 |
+| received | 99 | defaults | 80 | **99** | 1 |
+| collected | 99 | defaults | 80 | **80** | 20 |
+| collected | 90 | `20/40/60/70` | 70 | **70** | 30 |
 
-The first two rows are the defaults, where both modes coincide at 80 apples and 25
+The first two rows are the defaults, where both modes coincide at 80 apples and 20
 carrots. The third and fourth are where the distinction earns its keep: raising the goal to
 99 adds 19 apple items in received mode, but in collect mode it correctly changes nothing
 about the pool and simply asks the player to find 99 apples instead of 80.
@@ -1113,10 +1290,15 @@ almost never intended. Warn rather than error.
 spot in the whole configuration: 80 apples exist and all 80 are needed to open the
 factory, so **every apple must be placed before it**. In a multiworld that is
 unremarkable, since apples land in other players' worlds too. **In a solo seed it is
-tight**: 80 apples plus 12 NPC unlocks plus the Tooth Sharpener must fit into the 99
-pre-factory apple locations, leaving 6 spare slots and pushing all 25 carrots into the
-cages and those leftovers. It does generate, but fill has to work for it, and Rule 4
+tight**: 80 apples plus 17 unlocks plus the Tooth Sharpener must fit into the 99
+pre-factory apple locations, leaving 1 spare slot and pushing all 20 carrots into the
+cages and that leftover. It does generate, but fill has to work for it, and Rule 4
 below is what makes it reliable.
+
+The five unlocks added in §1.9 tightened this: the margin was 6 slots and is now 1.
+The solo ceiling is still exactly 80, so the defaults still pass Rule 5, but they
+now pass it with nothing to spare. `factory_access = 70` remains the recommended
+adjustment for anyone generating solo.
 
 Note that the §4.4 derivation does not relieve this at the defaults, because
 `max_access == apple_goal_requirement == 80` there and both modes land on the same pool.
@@ -1231,10 +1413,10 @@ editing (§2.9).
 **Phases 2 and 3: written, not yet run.** The plugin exists in
 `mod/HorseRidingClassic.Archipelago/` and compiles clean against the real game
 assemblies, BepInEx 5.4.21 and Archipelago.MultiClient.Net 6.7.1. Everything in §3 is
-implemented: the collect/receive inversion, the four gates, NPC group AND-gating, the
-Tooth Sharpener, the rebel martyr, the grate rebinding, save isolation, the sidecar,
-the reconcile handshake, reconnect with backoff, DeathLink with amnesty, the mode
-lock, the connect panel and the HUD.
+implemented: the collect/receive inversion, the four gates, NPC group AND-gating,
+locked-NPC interaction gating, the Tooth Sharpener, the rebel martyr, the grates, the
+breeding queue, save isolation, the sidecar, the reconcile handshake, reconnect with
+backoff, DeathLink with amnesty, the mode lock, the connect panel and the HUD.
 
 **None of it has been run in the game, and compiling is not evidence that it works.**
 Phase 0 still gates everything. What compilation does prove is narrow but real: every
@@ -1276,6 +1458,28 @@ moves on your own deaths and that two clients pointed at each other do not ping-
 and confirming the mode picker offers exactly Horse Riding and Classic with DeathLink
 off, and is skipped entirely with it on.
 
+**Phase 5b: the round of fixes that came out of the first play test.** Each of
+these is a specific thing to go and look at.
+
+- Ride into every gated NPC with its item still missing. Nothing should happen and
+  the marker should be a red cross. Then receive the item and confirm the cross
+  turns back into an exclamation mark without a reload. The Horseboy duel is the
+  one that softlocked, so start there.
+- Enter the glue factory and confirm the first grate is already open and the caged
+  horses are reachable, then confirm the grate in front of the golden apple is
+  still shut until the martyr appears.
+- Talk to Doctor Evil, quit to the menu, reload, and confirm the building is still
+  in its post-dialogue state and `Apple #005` is still reachable.
+- Talk to the rebel martyr, quit to the menu, reload, and confirm the
+  `HorseStorage` grate is still open.
+- Receive a burst of apples worth several horses at once, and confirm the breeding
+  cutscene runs once per owed horse rather than once in total. Then do the same
+  while disconnected, and confirm the queue drains on the next load.
+- Confirm the two attributions that were corrected after the first play test:
+  `Apple #011` should be sitting in the crane hook and drop when the construction
+  horse is fired, and `Apple #086` should be the only one of the three cave apples
+  behind a blockade.
+
 **Phase 6: packaging and docs.** `tools/package_mod.py` builds Release and writes
 `build/HorseRidingClassic-Archipelago-vX.Y.Z.zip` in the §5 layout, with the README
 and the apple artwork included.
@@ -1291,12 +1495,16 @@ and the apple artwork included.
 | Gate-to-region adjacency differs from the inferred graph | Medium | Confirm in Phase 0; only `Regions.py` changes |
 | A game update shifts apple IDs | Low | `tools/extract.py` regenerates the tables; IDs are also mirrored in save files |
 | Apple group unlocks have side effects beyond apples | Low | `AppleGroup.content` only toggles its own subtree; verify visually in Phase 2 |
-| Reload between the rebel dialogue and the golden apple restores the grate (vanilla bug, §1.8) | **Certain if unpatched** | Rebind the grate to `Rebel Martyr Interaction Completed` (§3.2); add to the Phase 5 test matrix |
+| Reload between the rebel dialogue and the golden apple restores the grate (vanilla bug, §1.8) | **Certain if unpatched** | Reassert `HorseStorage/Pipe/Grate` from `Rebel Martyr Interaction Completed` on every martyr refresh (§3.2); add to the Phase 5 test matrix |
+| Matching a factory grate by its target's name catches the wrong one; all three are named `Grate` | ~~Low~~ **Observed** | Hit in testing: the tutorial grate was captured and the route to the caged horses sealed. Grates are now matched on the save entry they are bound to (§1.8, §3.2) |
+| Talking to a gated NPC before its item arrives spends the interaction permanently | ~~Not considered~~ **Observed** | Hit in testing, including a hard softlock in the Horseboy duel. `NPCDialogue.OnTriggerEnter` is suppressed for locked NPCs and the marker turns into a red cross (§2.10) |
+| Apples arriving in a burst deliver one horse instead of the several owed | ~~Not considered~~ **Observed** | Breeding is a persisted earned-vs-delivered queue latched on `New Horse Owed`, so bursts and offline arrivals both drain in order (§3.2) |
+| Summing local positions instead of composing full TRS misattributes anything under a rotated parent (§1.9) | ~~Unknown~~ **Observed** | Cost one wrong attribution: the crane apple was read as `Apple #015` when it is `Apple #011` sitting inside the hook. Position analysis now composes rotation and scale; the other four attributions were re-derived and are unchanged |
 | Solo fill fails at `factory_access = apple_goal_requirement` (zero slack, §4.6) | ~~Medium~~ **Closed** | Observed and fixed in Phase 4: Rule 4 declares the sphere-1 unlocks as early items, after which the defaults generate on 15/15 solo seeds |
 | Player lowers `apple_goal_requirement` and leaves access defaults, producing an unsatisfiable seed | High without validation | §4.6 Rule 1, with an error naming the offending option |
 | Eight of twelve apple groups do not restore after reload in vanilla (§1.5) | Medium | Mod keeps its own persisted `questCompleted` set (§2.6), which repairs this as a side effect |
 | Pool size vs. goal requirement | n/a | Resolved by making the cages unconditional locations (§2.5) |
-| `Apple #005` (id 85) stranded by reloading after Doctor Evil, since `RunningBuildingSequence.phase` is not a save entry (§1.5) | **Unknown, and cheap to be wrong about** | Settle it in Phase 0. If confirmed, the fix is the same shape as the grate: persist the phase, or re-enable whatever advances it |
+| `Apple #005` (id 85) stranded by reloading after Doctor Evil, since `RunningBuildingSequence.phase` is not a save entry (§1.9) | ~~Unknown~~ **Confirmed in the scene data** | `PhaseValueChange` has exactly one call site in the whole game, so nothing re-advances the phase. The mod replays it from `Doctor Evil Save` on every refresh (§3.2) |
 | DeathLink loop between two clients | Low | Incoming deaths are applied behind a flag that refuses to send, they never touch the amnesty counter, and the client library drops the echo of the last death sent (§2.8) |
 | A game update renames a patched method or private field | Low | `PatchSanity.Verify` lists everything that moved and skips patching rather than half-patching |
 
@@ -1304,7 +1512,7 @@ and the apple artwork included.
 
 ## Appendix A: full apple location table
 
-Save id, in-scene display name, and NPC group gate, grouped by region. Generated from
+Save id, in-scene display name, and the gate on it, grouped by region. Generated from
 `level3`. Note that save id **41 does not exist**, and id **999** is the golden apple,
 the goal rather than a location.
 
@@ -1339,7 +1547,7 @@ the goal rather than a location.
 | 36 | Apple #073 | WizardAppleGroup |
 | 37 | Apple #072 | WizardAppleGroup |
 | 38 | Apple #071 | WizardAppleGroup |
-| 39 | Apple #054 | - |
+| 39 | Apple #054 | CaveBear (Bear Spray) |
 | 45 | Apple #065 | - |
 | 72 | Apple #070 | FreeHorseGroup |
 
@@ -1368,7 +1576,7 @@ the goal rather than a location.
 | 42 | Apple #089 | - |
 | 43 | Apple #095 | JailorAppleGroup |
 | 44 | Apple #076 | - |
-| 47 | Apple #086 | - |
+| 47 | Apple #086 | MoleMiner (Mole Miner) |
 | 59 | Apple #094 | HorseboyAppleGroup |
 | 83 | Apple #100 | - |
 | 84 | Apple #099 | - |
@@ -1381,7 +1589,7 @@ the goal rather than a location.
 | 48 | Apple #025 | - |
 | 49 | Apple #037 | - |
 | 50 | Apple #041 | - |
-| 51 | Apple #047 | GodAppleGroup |
+| 51 | Apple #047 | GodAppleGroup (???) |
 | 52 | Apple #033 | - |
 | 54 | Apple #032 | - |
 | 73 | Apple #042 | - |
@@ -1394,7 +1602,7 @@ the goal rather than a location.
 | 80 | Apple #039 | - |
 | 81 | Apple #044 | - |
 | 82 | Apple #045 | - |
-| 92 | Apple #026 | - |
+| 92 | Apple #026 | Dentist |
 | 93 | Apple #048 | MetalHorseRaceAppleGroup |
 | 94 | Apple #028 | - |
 | 95 | Apple #034 | - |
@@ -1413,7 +1621,7 @@ the goal rather than a location.
 | 56 | Apple #023 | Race Apple Group |
 | 57 | Apple #024 | Race Apple Group |
 | 58 | Apple #002 | - |
-| 60 | Apple #011 | - |
+| 60 | Apple #011 | Construction Horse |
 | 61 | Apple #014 | - |
 | 62 | Apple #015 | - |
 | 63 | Apple #016 | - |
@@ -1424,7 +1632,7 @@ the goal rather than a location.
 | 68 | Apple #007 | - |
 | 69 | Apple #008 | - |
 | 70 | Apple #003 | - |
-| 85 | Apple #005 | - |
+| 85 | Apple #005 | Doctor Evil |
 | 86 | Apple #013 | - |
 | 87 | Apple #009 | - |
 | 88 | Apple #010 | - |

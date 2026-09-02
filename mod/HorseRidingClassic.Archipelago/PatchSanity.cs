@@ -9,6 +9,7 @@ using HorseRidingClassic.Source.Common;
 using HorseRidingClassic.Source.GameModes;
 using HorseRidingClassic.Source.GameState;
 using HorseRidingClassic.Source.Menus.WinScreen;
+using HorseRidingClassic.Source.NonPlayerCharacters.Common;
 using HorseRidingClassic.Source.SaveSystem;
 
 namespace HorseRidingClassic.Archipelago
@@ -53,6 +54,11 @@ namespace HorseRidingClassic.Archipelago
 
             CheckMethod(problems, typeof(EnabledIfBoolSaveEntry), "Check");
             CheckField(problems, typeof(EnabledIfBoolSaveEntry), "enableIf", "target", "saveEntry");
+
+            CheckMethod(problems, typeof(NPCDialogue), "OnTriggerEnter", "Update", "OnDisable");
+
+            CheckMethod(problems, typeof(RunningBuildingSequence), "Start", "PhaseValueChange");
+            CheckField(problems, typeof(RunningBuildingSequence), "phase");
 
             CheckMethod(problems, typeof(WinScreen), "OnValueChanged");
             CheckMethod(problems, typeof(SaveEntryManager), "get_FilePath");

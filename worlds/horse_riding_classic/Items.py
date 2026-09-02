@@ -28,13 +28,34 @@ NPC_UNLOCKS: List[str] = [
     "Jailor",
     "Horseboy",
     "City Race",
-    "God",
+    # The GameObject and its save entry call this NPC God. It is referenced
+    # as ??? in game, and the item is named after what the player actually sees.
+    "???",
     "Sacrifice",
     "Metal Horse Race",
 ]
 """One per AppleGroup (PLAN.md section 1.5). Receiving one is necessary but not
 sufficient for its apples: the player must also finish the NPC's quest or race,
 which the mod AND-gates in ApplyGroup patches (PLAN.md section 2.6)."""
+
+SINGLE_APPLE_UNLOCKS: List[str] = [
+    "Bear Spray",
+    "Mole Miner",
+    "Construction Horse",
+    "Doctor Evil",
+    "Dentist",
+]
+"""The NPCs that gate one apple each rather than a group of three.
+
+These sit outside the AppleGroup system, which is why the first pass missed
+them: their apple is an ordinary level3 Apple that simply cannot be reached, or
+does not exist yet, until the NPC has been dealt with. Bear Spray is named for
+the effect rather than the NPC, because the cave bear is an obstacle rather than
+a quest giver (PLAN.md section 1.9).
+"""
+
+ALL_UNLOCKS: List[str] = NPC_UNLOCKS + SINGLE_APPLE_UNLOCKS
+"""Every unlock item in the pool. Exactly one of each, always."""
 
 
 class ItemData(NamedTuple):
@@ -54,6 +75,13 @@ for _i, _name in enumerate(NPC_UNLOCKS):
     ITEM_TABLE[_name] = ItemData(
         ITEM_BASE_ID + 10 + _i, ItemClassification.progression
     )
+
+# Started at +30 rather than continuing the +10 block on purpose, so the twelve
+# group unlocks keep the ids they shipped with.
+for _i, _name in enumerate(SINGLE_APPLE_UNLOCKS):
+    ITEM_TABLE[_name] = ItemData(
+        ITEM_BASE_ID + 30 + _i, ItemClassification.progression
+    )
 del _i, _name
 
 ITEM_NAME_TO_ID: Dict[str, int] = {
@@ -61,15 +89,16 @@ ITEM_NAME_TO_ID: Dict[str, int] = {
 }
 
 ITEM_NAME_GROUPS: Dict[str, set] = {
-    "NPC Unlocks": set(NPC_UNLOCKS),
+    "NPC Unlocks": set(ALL_UNLOCKS),
+    "Apple Groups": set(NPC_UNLOCKS),
     "Apples": {APPLE},
 }
 
 TOTAL_LOCATIONS = 118
 """99 apples + 19 cages. Fixed in every configuration (PLAN.md section 4.3)."""
 
-NON_APPLE_PROGRESSION = len(NPC_UNLOCKS) + 1
-"""The 12 NPC unlocks plus the Tooth Sharpener."""
+NON_APPLE_PROGRESSION = len(ALL_UNLOCKS) + 1
+"""The 17 unlocks plus the Tooth Sharpener."""
 
 
 def apple_count(

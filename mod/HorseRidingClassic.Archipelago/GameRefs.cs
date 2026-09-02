@@ -30,9 +30,6 @@ namespace HorseRidingClassic.Archipelago
         static HorseCageDataListSaveEntry horseCageDatas;
         static GameModeSaveEntry gameMode;
 
-        /// <summary>Captured from EnableRebelMartyr, which owns the reference.</summary>
-        public static BoolSaveEntry RebelMartyrInteractionCompleted;
-
         /// <summary>Captured from Apple, for the breeding redirect.</summary>
         public static BoolSaveEntry NewHorseOwed;
 
@@ -123,6 +120,54 @@ namespace HorseRidingClassic.Archipelago
             }
         }
 
+        /// <summary>
+        /// A BoolSaveEntry by its asset name, out of the manager's own list.
+        /// </summary>
+        /// <remarks>
+        /// For the handful of flags no patched component hands us a reference to.
+        /// Cached once found, and the cache stores misses as null so a flag that
+        /// genuinely is not in this build costs one scan rather than one per
+        /// frame forever.
+        /// </remarks>
+        public static BoolSaveEntry FindBool(string entryName)
+        {
+            if (string.IsNullOrEmpty(entryName))
+            {
+                return null;
+            }
+
+            BoolSaveEntry cached;
+            if (boolEntries.TryGetValue(entryName, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            var manager = SaveEntryManager;
+            List<SaveEntry> entries = manager == null ? null : manager.SaveEntries;
+            if (entries == null)
+            {
+                // Nothing loaded yet. Do not cache the miss: it will resolve once
+                // the manager exists.
+                return null;
+            }
+
+            foreach (var entry in entries)
+            {
+                var typed = entry as BoolSaveEntry;
+                if (typed != null && typed.name == entryName)
+                {
+                    boolEntries[entryName] = typed;
+                    return typed;
+                }
+            }
+
+            boolEntries[entryName] = null;
+            return null;
+        }
+
+        static readonly Dictionary<string, BoolSaveEntry> boolEntries =
+            new Dictionary<string, BoolSaveEntry>();
+
         public static void Save()
         {
             var manager = SaveEntryManager;
@@ -138,6 +183,7 @@ namespace HorseRidingClassic.Archipelago
             collectedApples = null;
             horseCageDatas = null;
             gameMode = null;
+            boolEntries.Clear();
         }
 
         static T FindEntry<T>() where T : SaveEntry

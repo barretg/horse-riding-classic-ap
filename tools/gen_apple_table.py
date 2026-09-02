@@ -132,7 +132,7 @@ for name, data in items.ITEM_TABLE.items():
     add(f"            {{ {data.code}, {cs_string(name)} }},")
 add("        };")
 add("")
-add("        /// <summary>The 12 NPC unlock item names, in APWorld order.</summary>")
+add("        /// <summary>The 12 AppleGroup unlock item names, in APWorld order.</summary>")
 add("        public static readonly string[] NpcUnlocks =")
 add("        {")
 for name in items.NPC_UNLOCKS:

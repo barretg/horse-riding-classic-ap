@@ -17,6 +17,12 @@ namespace HorseRidingClassic.Archipelago.Patches
     [HarmonyPatch(typeof(EnableRebelMartyr))]
     public static class RebelMartyrPatches
     {
+        /// <summary>Ancestor of both the martyr and the grate they open.</summary>
+        const string StorageName = "HorseStorage";
+
+        /// <summary>The grate, relative to <see cref="StorageName"/>.</summary>
+        const string GratePath = "Pipe/Grate";
+
         static readonly List<EnableRebelMartyr> Martyrs = new List<EnableRebelMartyr>();
 
         static readonly AccessTools.FieldRef<EnableRebelMartyr, HorseCageDataListSaveEntry> CagesRef =
@@ -35,13 +41,6 @@ namespace HorseRidingClassic.Archipelago.Patches
             if (!Martyrs.Contains(__instance))
             {
                 Martyrs.Add(__instance);
-            }
-
-            // The grate patch needs this entry and has no other way to reach it,
-            // so grab it while a component that owns one is in front of us.
-            if (GameRefs.RebelMartyrInteractionCompleted == null)
-            {
-                GameRefs.RebelMartyrInteractionCompleted = InteractionCompletedRef(__instance);
             }
         }
 
@@ -81,6 +80,7 @@ namespace HorseRidingClassic.Archipelago.Patches
                     content.SetActive(false);
                 }
 
+                OpenStorageGrate(martyr);
                 return;
             }
 
@@ -101,6 +101,37 @@ namespace HorseRidingClassic.Archipelago.Patches
             if (content.activeSelf != visible)
             {
                 content.SetActive(visible);
+            }
+        }
+
+        /// <summary>
+        /// Reopens the grate the martyr blew up, after a reload has put it back.
+        /// </summary>
+        /// <remarks>
+        /// The martyr's dialogue disables that grate through a plain UnityEvent
+        /// with no save entry behind it, so the grate returns on the next load
+        /// while "Rebel Martyr Interaction Completed" stays true and the martyr
+        /// does not. In vanilla that strands the player one room short of the
+        /// golden apple with nothing left to talk to. Reasserting it from the
+        /// flag that did persist is the whole repair (PLAN.md section 1.8).
+        /// </remarks>
+        static void OpenStorageGrate(EnableRebelMartyr martyr)
+        {
+            var storage = martyr.transform;
+            while (storage != null && storage.gameObject.name != StorageName)
+            {
+                storage = storage.parent;
+            }
+
+            if (storage == null)
+            {
+                return;
+            }
+
+            var grate = storage.Find(GratePath);
+            if (grate != null && grate.gameObject.activeSelf)
+            {
+                grate.gameObject.SetActive(false);
             }
         }
 

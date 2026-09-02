@@ -45,6 +45,21 @@ namespace HorseRidingClassic.Archipelago
         public bool GoldenAppleTaken;
 
         /// <summary>
+        /// Breeding cutscenes already played for this save.
+        /// </summary>
+        /// <remarks>
+        /// The one piece of received-item bookkeeping that has to be persisted,
+        /// and it is here rather than derived because it records what the player
+        /// has been shown rather than what the server has sent. Received apples
+        /// say how many horses are owed; this says how many have been handed
+        /// over. The difference is the queue, so apples that arrived while the
+        /// game was shut, in a menu, or disconnected are still owed on the next
+        /// load instead of being silently forgotten.
+        /// </remarks>
+        [JsonProperty("breedsDelivered")]
+        public int BreedsDelivered;
+
+        /// <summary>
         /// Deaths since the last DeathLink was sent. Compared against
         /// death_link_amnesty; deaths caused by an incoming DeathLink never
         /// touch it.

@@ -30,7 +30,7 @@ namespace HorseRidingClassic.Archipelago.Data
                 // The typo is the game's, not ours. Matching it is the point.
                 { "SacrifiiceAppleGroup", "Sacrifice" },
                 { "Race Apple Group", "City Race" },
-                { "GodAppleGroup", "God" },
+                { "GodAppleGroup", "???" },
                 { "MetalHorseRaceAppleGroup", "Metal Horse Race" },
             };
 

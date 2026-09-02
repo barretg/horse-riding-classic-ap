@@ -13,6 +13,15 @@ their own items. Receiving the item is necessary but not sufficient: you still
 have to actually beat the race, win the jackpot or kill the wizard before that
 NPC's apples appear.
 
+Five more NPCs guard a single apple each rather than a cache, and they are
+locked the same way: the dentist, Doctor Evil, the construction horse, the mole
+miner, and the bear asleep in the forest cave, whose item is Bear Spray. An NPC
+you cannot talk to yet wears a red cross instead of an exclamation mark, and
+riding into them does nothing at all. That is deliberate. Most of these
+conversations happen once and replace the NPC with someone who has nothing left
+to give, so being allowed to have them early would cost you the apple for the
+rest of the run.
+
 The nineteen horses caged in the glue factory are checks too, in every
 configuration. Freeing one needs the Tooth Sharpener so your horse can chew
 through the wires.
@@ -33,7 +42,7 @@ Both modes use the same `apple_goal_requirement`, which defaults to 80.
 
 ## Which items can be in another player's world?
 
-All of them: apples, the twelve NPC unlocks, the Tooth Sharpener, and carrots.
+All of them: apples, the seventeen unlocks, the Tooth Sharpener, and carrots.
 
 ## What does another world's item look like in this game?
 

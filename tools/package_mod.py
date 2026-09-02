@@ -65,6 +65,17 @@ at the golden apple behind the grate in the glue factory.
 The glue factory cages cannot be opened until the Tooth Sharpener arrives. NPC
 apple groups need both the matching item and the quest finished, in either order.
 
+An NPC whose unlock item has not arrived yet wears a red cross instead of an
+exclamation mark, and riding into them does nothing. That is not a bug. Most of
+these conversations happen once and then the NPC is replaced by someone with
+nothing left to give, so being allowed to have one early would cost you the apple
+for the rest of the run.
+
+Horses are earned by receiving apples rather than by finding them. If a pile of
+apples arrives at once, or arrives while you are disconnected or in a menu, you
+are owed one breeding per ten apples and they queue up rather than collapsing
+into one.
+
 Settings
 --------
 

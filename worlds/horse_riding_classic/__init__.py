@@ -2,7 +2,7 @@
 Horse Riding Classic (Juice Cube) Archipelago world.
 
 Locations are the 99 ordinary apples plus the 19 glue factory cages. Items are
-apples, 12 NPC unlocks and the Tooth Sharpener, padded with carrots. Collecting
+apples, 17 unlocks and the Tooth Sharpener, padded with carrots. Collecting
 an apple in game sends a check instead of granting an apple; the apples that
 open the area gates come from the multiworld. The goal is the golden apple
 behind the grate.
@@ -18,12 +18,12 @@ from BaseClasses import Item, ItemClassification, Region, Tutorial
 from worlds.AutoWorld import WebWorld, World
 
 from .Items import (
+    ALL_UNLOCKS,
     APPLE,
     FILLER,
     ITEM_NAME_GROUPS,
     ITEM_NAME_TO_ID,
     ITEM_TABLE,
-    NPC_UNLOCKS,
     TOOTH_SHARPENER,
     TOTAL_LOCATIONS,
     apple_count,
@@ -63,13 +63,13 @@ SPHERE_ONE_REGIONS = ("Intro", "Forest")
 SPHERE_ONE_FREE_LOCATIONS = sum(
     1 for a in APPLES if a.region in SPHERE_ONE_REGIONS and a.unlock_item is None
 )
-"""Apple locations open before any item has been received at all: 18."""
+"""Apple locations open before any item has been received at all: 17."""
 
 SPHERE_ONE_UNLOCKS = sorted(
     {a.unlock_item for a in APPLES
      if a.region in SPHERE_ONE_REGIONS and a.unlock_item is not None}
 )
-"""Crystals, Free Horse, Wizard. See _request_early_unlocks."""
+"""Bear Spray, Crystals, Free Horse, Wizard. See _request_early_unlocks."""
 
 
 class HorseRidingClassicWeb(WebWorld):
@@ -135,14 +135,15 @@ class HorseRidingClassicWorld(World):
         self._request_early_unlocks(access)
 
     def _request_early_unlocks(self, access: Dict[str, int]) -> None:
-        """Sphere 1 is 18 locations wide but the first gate can ask for 20 apples.
+        """Sphere 1 is 17 locations wide but the first gate can ask for 20 apples.
 
-        Intro and the Forest hold 25 apple locations, of which only 18 are open
-        from the start; the other 7 need Crystals, Wizard or Free Horse. So at
-        the defaults the player cannot reach 20 received apples without those
-        three items landing in the 18 open locations, and fill has to discover
-        that on its own from a pool that is 93 progression items deep. It often
-        does not, and a solo seed at the defaults then dies in fill_restrictive.
+        Intro and the Forest hold 25 apple locations, of which only 17 are open
+        from the start; the other 8 need Crystals, Wizard, Free Horse or Bear
+        Spray. So at the defaults the player cannot reach 20 received apples
+        without those four items landing in the 17 open locations, and fill has
+        to discover that on its own from a pool that is 98 progression items
+        deep. It often does not, and a solo seed at the defaults then dies in
+        fill_restrictive.
 
         Saying so directly costs nothing when it is unnecessary, and turns a
         coin flip into a guarantee when it is not.
@@ -193,10 +194,11 @@ class HorseRidingClassicWorld(World):
         spent on a non-apple progression item can hold an apple. More apples
         opens more regions, which raises the ceiling, until it stops moving.
 
-        Spending a location on an NPC unlock is always worth it, since the
-        cheapest unlock buys one gated apple back and the rest buy three, so
-        taking every unlock is never worse than skipping one. The same goes for
-        the Tooth Sharpener, which costs one slot and opens the 19 cages.
+        Spending a location on an unlock is never a loss: a group unlock costs
+        one slot and buys three gated apples back, and a single-apple unlock
+        costs one and buys one, so taking every unlock is never worse than
+        skipping one. The same goes for the Tooth Sharpener, which costs one
+        slot and opens the 19 cages.
         """
         apples = 0
         while True:
@@ -296,7 +298,7 @@ class HorseRidingClassicWorld(World):
     def create_items(self) -> None:
         pool: List[Item] = []
         pool += [self.create_item(APPLE) for _ in range(self.apple_items)]
-        pool += [self.create_item(name) for name in NPC_UNLOCKS]
+        pool += [self.create_item(name) for name in ALL_UNLOCKS]
         pool.append(self.create_item(TOOTH_SHARPENER))
 
         filler = filler_count(self.apple_items)

@@ -6,26 +6,32 @@ using UnityEngine;
 namespace HorseRidingClassic.Archipelago.Patches
 {
     /// <summary>
-    /// Rebinds the golden apple grate, and does not inherit the vanilla bug.
+    /// The glue factory's first grate, which the randomiser opens on arrival.
     /// </summary>
     /// <remarks>
-    /// Vanilla wires the grate to <c>Golden Apple Collected</c> with
-    /// <c>enableIf = false</c>, so it re-closes on any reload where the apple has
-    /// not been taken yet. Since the rebel martyr will not reappear once their
-    /// interaction is marked complete, a player who talks to the rebel and then
-    /// reloads before grabbing the apple is locked out permanently. In vanilla
-    /// that is an annoyance at the very end of the game. In a randomiser it is an
-    /// unrecoverable run, so the grate is rebound to the interaction flag instead
-    /// (PLAN.md sections 1.8, 3.2).
+    /// Vanilla keeps this one shut until "Intro Grate Opened", which is set by
+    /// driving into a powerbox that the IntroRebel enables during the factory's
+    /// tutorial. That is a fine sequence to play through the first time and a
+    /// hostile one to leave in a randomiser, where the factory is somewhere you
+    /// arrive at with a specific errand and the grate is lethal to touch. The
+    /// door into the factory already cost the player factory_access apples, so
+    /// getting past the very next obstacle is not a gate worth keeping.
+    /// <para>
+    /// Only this grate is touched. The one in front of the golden apple is the
+    /// real gate and is left alone: it opens for the rebel martyr, who appears on
+    /// the goal condition (PLAN.md sections 1.8, 3.3).
+    /// </para>
     /// </remarks>
     [HarmonyPatch(typeof(EnabledIfBoolSaveEntry))]
     public static class GratePatches
     {
-        const string HolderName = "Enable Golden Apple Grate";
-        const string TargetName = "Grate";
-
-        static readonly AccessTools.FieldRef<EnabledIfBoolSaveEntry, bool> EnableIfRef =
-            AccessTools.FieldRefAccess<EnabledIfBoolSaveEntry, bool>("enableIf");
+        /// <summary>
+        /// The save entry the intro grate is bound to. Identifying the grate by
+        /// the entry rather than by the target's name matters: every grate in the
+        /// factory has a target called exactly "Grate", so a looser test catches
+        /// the golden apple's grate too and welds the ending shut.
+        /// </summary>
+        const string IntroGrateEntry = "Intro Grate Opened";
 
         static readonly AccessTools.FieldRef<EnabledIfBoolSaveEntry, GameObject> TargetRef =
             AccessTools.FieldRefAccess<EnabledIfBoolSaveEntry, GameObject>("target");
@@ -37,17 +43,8 @@ namespace HorseRidingClassic.Archipelago.Patches
         [HarmonyPatch("Check")]
         public static bool CheckPrefix(EnabledIfBoolSaveEntry __instance)
         {
-            if (!IsGrate(__instance))
+            if (!ApSession.CanPlay || !IsIntroGrate(__instance))
             {
-                return true;
-            }
-
-            var interaction = GameRefs.RebelMartyrInteractionCompleted;
-            if (interaction == null)
-            {
-                // The martyr has not loaded yet, so the flag is unknown. Vanilla
-                // behaviour is right at that point anyway: nobody has talked to
-                // the rebel in a scene that is not loaded.
                 return true;
             }
 
@@ -57,34 +54,32 @@ namespace HorseRidingClassic.Archipelago.Patches
                 return true;
             }
 
-            var open = interaction.Value;
-            if (target.activeSelf == open)
+            // Being inside the factory at all means the gate outside it opened,
+            // so this is only ever asserting what the player already paid for.
+            // Below the threshold, vanilla decides, which keeps the tutorial
+            // intact for anyone who gets here another way.
+            if (ApState.ReceivedApples < ApState.Options.FactoryAccess)
             {
-                target.SetActive(!open);
+                return true;
+            }
+
+            if (target.activeSelf)
+            {
+                target.SetActive(false);
             }
 
             return false;
         }
 
-        static bool IsGrate(EnabledIfBoolSaveEntry component)
+        static bool IsIntroGrate(EnabledIfBoolSaveEntry component)
         {
             if (component == null)
             {
                 return false;
             }
 
-            if (component.gameObject.name == HolderName)
-            {
-                return true;
-            }
-
-            // Fallback identification, in case the holder is ever renamed: the
-            // grate is the only enableIf-false binding whose target is the Grate.
-            var target = TargetRef(component);
-            return target != null
-                   && target.name == TargetName
-                   && !EnableIfRef(component)
-                   && SaveEntryRef(component) != null;
+            var entry = SaveEntryRef(component);
+            return entry != null && entry.name == IntroGrateEntry;
         }
     }
 }
