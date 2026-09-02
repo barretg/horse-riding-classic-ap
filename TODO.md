@@ -258,3 +258,56 @@ own.
 Checks were already safe: they are written to the sidecar before the packet goes
 out and resent on the next handshake. The log now says how many are buffered when
 the connection drops.
+
+### The world outlives the save
+
+Both of those are the same bug, and it is a big one. **The area scenes are loaded
+once at bootup and never unloaded.** `LoadMainMenu` only swaps the extra scenes
+(player, apples, breeding, menu), the scene profile is set once in
+`GameManager.Initialize`, and nothing calls `ReloadAllScenes`. So every object in
+the world lives for the whole process, and anything a UnityEvent switched on or
+off stays that way across as many saves as you load. Vanilla never notices,
+because a launch can only ever load one save. Here the room picks the save, so
+one launch can load several.
+
+About half of it heals itself: `EnabledIfBoolSaveEntry` re-checks its target
+whenever its bool changes, and loading a save sets every bool. I scanned
+`level3` through `level15` for `SetActive` calls on persistent UnityEvents and
+matched them against those targets. Exactly the first half of each quest pair is
+covered and the second half is not:
+
+| Restored | Not restored |
+|---|---|
+| `Wizard` | `BattleWizard` |
+| `Construction Horse`, `(Fired)` | `CraneHookOpen` |
+| `CraneHookClosed` | `FreeHorseRunning` |
+| `Doctor Evil`, `(Grieving)` | `ThrillHunterActive` |
+| `Thrill Hunter` | `SingleShotExplosions` x2 |
+| the intro grate | **the martyr's grate** |
+| | **`Door`, `Wires`, `EatenWires` on all 19 cages** |
+| | `FreeHorse`, `OpenTrap`, `ClosedTrap` |
+| | every NPC's `ExclamationPoint` |
+
+The two you found are the two in bold, and they are the two that cost progress
+rather than just looking wrong. The rest were coming: a fresh seed in the same
+launch would have shown you a battle wizard with no wizard, an open crane hook,
+and no exclamation points on anyone you had talked to in the other save.
+
+**So the fix is to reload the world rather than to maintain that list.** On a room
+change, at the title screen the reset already routes through, the mod unloads the
+area scenes and reloads them through the game's own `SceneProfile.Load` once the
+unloads have actually completed. Same thing the game does at bootup, and
+exhaustive by construction. Play is blocked for the second or so it takes.
+
+The game's own `ReloadAllScenes` could not be used: it asks for the unloads and
+the loads in one call, and `SceneProfile.Load` skips any scene still listed as
+loaded, so it unloads the world and does not put it back. Nothing in the game
+calls it, which is presumably why nobody noticed.
+
+The two that cost progress are also repaired directly on every save load, from a
+postfix on `SaveEntryManager.Load`. Deliberate belt and braces: it covers a save
+load the room change never sees, it is nearly free, and a repair that only works
+if the more invasive fix worked is not much of a repair. The martyr's grate is
+restored only on a save load and never per frame, because the martyr's own
+dialogue takes it down through an event and a per-frame assertion would fight the
+explosion as it happens.

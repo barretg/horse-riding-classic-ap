@@ -45,6 +45,31 @@ namespace HorseRidingClassic.Archipelago.Patches
         {
             __result = SaveIsolation.RedirectFilePath(__result);
         }
+
+        /// <summary>
+        /// Puts back the parts of the world that only ever get taken away.
+        /// </summary>
+        /// <remarks>
+        /// A save load is the moment the truth about the world can change, and
+        /// the area scenes are not reloaded with it. Most of what a quest toggles
+        /// is driven by <c>EnabledIfBoolSaveEntry</c>, which re-checks itself when
+        /// the entry changes and so needs nothing here. These two are not: the
+        /// martyr's grate and the cage doors are plain UnityEvent targets, and
+        /// they are the two that cost progress rather than looking odd.
+        /// <para>
+        /// <see cref="SceneReset"/> makes this redundant on a room change by
+        /// reloading the scenes outright. It is kept because it is cheap, because
+        /// it covers a save load the reset never sees, and because a repair that
+        /// needs the more invasive fix to have worked is not much of a repair.
+        /// </para>
+        /// </remarks>
+        [HarmonyPostfix]
+        [HarmonyPatch("Load")]
+        public static void LoadPostfix()
+        {
+            RebelMartyrPatches.RestoreGrateIfClosed();
+            GlueFactoryCagePatches.RestoreClosedCages();
+        }
     }
 
     /// <summary>
@@ -73,6 +98,15 @@ namespace HorseRidingClassic.Archipelago.Patches
             {
                 RefreshSaveBeforeBranching();
                 return true;
+            }
+
+            if (SceneReset.Pending)
+            {
+                // A room change is putting the world back. It takes about a
+                // second, and saying so beats "connect first" to somebody who
+                // just did.
+                ConnectPanel.Open("Reloading the world for the new room. Try again in a moment.");
+                return false;
             }
 
             ConnectPanel.Open("Connect to Archipelago first. The room decides which save file this run uses.");

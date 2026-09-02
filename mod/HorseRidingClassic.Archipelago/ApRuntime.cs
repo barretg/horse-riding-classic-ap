@@ -62,6 +62,7 @@ namespace HorseRidingClassic.Archipelago
             // frame is visible to everything below it.
             ArchipelagoClient.Pump();
             ApSession.Pump();
+            SceneReset.Pump();
             ItemApplier.SyncFromSession();
 
             // Re-assert derived state every frame. Each call is a comparison

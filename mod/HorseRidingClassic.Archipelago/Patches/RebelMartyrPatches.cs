@@ -25,6 +25,9 @@ namespace HorseRidingClassic.Archipelago.Patches
 
         static readonly List<EnableRebelMartyr> Martyrs = new List<EnableRebelMartyr>();
 
+        /// <summary>The grate, once found, so it can be put back without one.</summary>
+        static Transform storageGrate;
+
         static readonly AccessTools.FieldRef<EnableRebelMartyr, HorseCageDataListSaveEntry> CagesRef =
             AccessTools.FieldRefAccess<EnableRebelMartyr, HorseCageDataListSaveEntry>("horseCageDatas");
 
@@ -129,9 +132,76 @@ namespace HorseRidingClassic.Archipelago.Patches
             }
 
             var grate = storage.Find(GratePath);
-            if (grate != null && grate.gameObject.activeSelf)
+            if (grate == null)
+            {
+                return;
+            }
+
+            storageGrate = grate;
+            if (grate.gameObject.activeSelf)
             {
                 grate.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// Puts the grate back when the save says the martyr has not been talked
+        /// to yet. Called after every save load.
+        /// </summary>
+        /// <remarks>
+        /// The mirror of <see cref="OpenStorageGrate"/>, and needed for the same
+        /// reason in reverse. Nothing in the game restores that grate, so loading
+        /// a save where the martyr is still to come, in a process that has already
+        /// seen one where they were not, leaves the last room standing open. Only
+        /// done on a save load, never per frame: the martyr's own dialogue takes
+        /// the grate down through an event, and asserting against that every frame
+        /// would fight the explosion as it happens.
+        /// </remarks>
+        public static void RestoreGrateIfClosed()
+        {
+            var wanted = false;
+
+            for (var index = Martyrs.Count - 1; index >= 0; index--)
+            {
+                var martyr = Martyrs[index];
+                if (martyr == null)
+                {
+                    Martyrs.RemoveAt(index);
+                    continue;
+                }
+
+                var completed = InteractionCompletedRef(martyr);
+                if (completed == null || completed.Value)
+                {
+                    return;
+                }
+
+                wanted = true;
+                if (storageGrate == null)
+                {
+                    FindStorageGrate(martyr);
+                }
+            }
+
+            if (!wanted || storageGrate == null || storageGrate.gameObject.activeSelf)
+            {
+                return;
+            }
+
+            storageGrate.gameObject.SetActive(true);
+        }
+
+        static void FindStorageGrate(EnableRebelMartyr martyr)
+        {
+            var storage = martyr.transform;
+            while (storage != null && storage.gameObject.name != StorageName)
+            {
+                storage = storage.parent;
+            }
+
+            if (storage != null)
+            {
+                storageGrate = storage.Find(GratePath);
             }
         }
 

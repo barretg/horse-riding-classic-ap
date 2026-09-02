@@ -47,7 +47,7 @@ namespace HorseRidingClassic.Archipelago
         /// </remarks>
         public static bool CanPlay
         {
-            get { return SaveIsolation.IsBound && !Resetting; }
+            get { return SaveIsolation.IsBound && !Resetting && !SceneReset.Pending; }
         }
 
         /// <summary>Whether a room swap is in flight.</summary>
@@ -130,7 +130,22 @@ namespace HorseRidingClassic.Archipelago
 
         static void BindAndReconcile(ApIdentity identity, string slotName, SlotOptions options)
         {
-            SaveIsolation.Bind(identity, slotName, options);
+            // Whether this process has had a room before. The first bind of a
+            // session does not need the world put back: nothing has loaded a save
+            // into it yet, so it is already pristine, and reloading it would be
+            // pure cost on every launch.
+            var hadRoom = SaveIsolation.IsBound;
+
+            var changed = SaveIsolation.Bind(identity, slotName, options);
+            if (changed && hadRoom)
+            {
+                // A different room means a different save, and the world is still
+                // showing the last one: the area scenes are loaded once at bootup
+                // and never unloaded, so every door a UnityEvent opened is still
+                // open. Put the world back (SceneReset).
+                SceneReset.Request();
+            }
+
             Reconcile();
         }
 

@@ -706,6 +706,57 @@ queue's `BreedsDelivered`. That counter records what the received items have pai
 for; a failsafe horse is not something the multiworld sent, and charging it to the
 queue would cancel a horse the player is separately owed.
 
+### 2.13 The world outlives the save (authoritative)
+
+The area scenes are loaded once at bootup and never unloaded again.
+`GameManager.Initialize` sets the scene profile, the first `SetScenes` loads it, and
+after that `LoadMainMenu` only swaps the *extra* scenes (player, apples, breeding, menu).
+Nothing in the game calls `SceneManager.ReloadAllScenes`, and that method could not do the
+job anyway: it asks for the unloads and the loads in the same call, and `SceneProfile.Load`
+skips any scene still listed as loaded, so it would unload the world and not put it back.
+
+The consequence is that **every object in the world lives for the whole process**, and
+anything a `UnityEvent` switched on or off stays that way across as many saves as the
+player loads. In vanilla that is invisible, because a launch can only ever load one save.
+Here the room decides the save, so one launch can load several.
+
+About half of it heals itself. `EnabledIfBoolSaveEntry` re-checks its target whenever its
+bool entry changes, and `SaveEntryManager.Load` sets every entry, so those objects follow
+the file. Scanning `level3` through `level15` for `SetActive` calls on persistent
+`UnityEvent`s and matching them against those targets, exactly the *first* half of each
+quest pair is covered and the second half is not:
+
+| Restored by an entry | Not restored |
+|---|---|
+| `Wizard` | `BattleWizard` |
+| `Construction Horse`, `Construction Horse (Fired)` | `CraneHookOpen` |
+| `CraneHookClosed` | `FreeHorseRunning` |
+| `Doctor Evil`, `Doctor Evil (Grieving)` | `ThrillHunterActive` |
+| `Thrill Hunter` | `SingleShotExplosions`, `SingleShotExplosions (1)` |
+| `Grate < Pipe < Interior` (the intro grate) | **`Grate < Pipe < HorseStorage`** (the martyr's) |
+| | **`Door`, `Wires`, `EatenWires` on all 19 cages** |
+| | `FreeHorse`, `OpenTrap`, `ClosedTrap` |
+| | every NPC's `ExclamationPoint` |
+
+The two in bold cost progress rather than merely looking wrong, and both were seen in
+testing: loading a completed save and then a fresh seed left the last room before the
+golden apple standing open, and left a cage that had been freed in the other save with no
+cage around it.
+
+**The fix is to reload the world, not to maintain that list.** On a room change, and only
+at the title screen the reset already routes through, the mod unloads the area scenes, and
+reloads them through the game's own `SceneProfile.Load` once the unloads have actually
+completed. It is the same thing the game does at bootup and it is exhaustive by
+construction, where a hand-written list of objects to reassert is a list to keep up to
+date and a list to be wrong about.
+
+The two that cost progress are *also* repaired directly, on every save load, from
+`SaveEntryManager.Load`. That is deliberate belt and braces: it covers a save load the
+reset never sees, it is nearly free, and a repair that only works if the more invasive fix
+worked is not much of a repair. The martyr's grate is restored only on a save load and
+never per frame, because the martyr's own dialogue takes it down through an event and a
+per-frame assertion would fight the explosion as it happens.
+
 ---
 
 
@@ -1713,6 +1764,7 @@ game folder or an Archipelago `custom_worlds/` is a deliberate step the user tak
 | The server closes the connection and the first retry finds it still down, so the mod gives up permanently | ~~Not considered~~ **Observed** | A failure with no answer is retried indefinitely; only a refusal can be terminal, and only for a connection that has not worked yet (§3.4.5) |
 | The socket dies between connecting and the item replay, and the rebuild clears everything with nothing to replay | ~~Not considered~~ **Observed** | The rebuild refuses to run with no session and keeps the items already applied (§3.4.5) |
 | The golden apple is taken while the connection is down, and the goal never reaches the server | ~~Not considered~~ **Observed** | `goalReported` is tracked separately from `goldenAppleTaken` and the handshake resends until the server has it (§3.4.5) |
+| The area scenes are never unloaded, so scene state set by a UnityEvent survives into the next save loaded in that process (§2.13) | ~~Not considered~~ **Observed** | Hit in testing: the martyr's grate stayed blown open and a freed cage stayed doorless on a fresh seed. The world is reloaded on a room change, and both are additionally repaired on every save load |
 | A game update renames a patched method or private field | Low | `PatchSanity.Verify` lists everything that moved and skips patching rather than half-patching |
 
 ---

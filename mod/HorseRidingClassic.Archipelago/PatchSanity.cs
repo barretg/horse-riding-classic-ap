@@ -67,7 +67,7 @@ namespace HorseRidingClassic.Archipelago
             CheckField(problems, typeof(RunningBuildingSequence), "phase");
 
             CheckMethod(problems, typeof(WinScreen), "OnValueChanged");
-            CheckMethod(problems, typeof(SaveEntryManager), "get_FilePath");
+            CheckMethod(problems, typeof(SaveEntryManager), "get_FilePath", "Load");
             CheckMethod(problems, typeof(GameManager), "LoadGame", "LoadMainMenu");
 
             CheckMethod(problems, typeof(GameModeSelectMenu), "StartMenu");

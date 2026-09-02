@@ -133,6 +133,55 @@ namespace HorseRidingClassic.Archipelago.Patches
             }
         }
 
+        /// <summary>The pieces of a cage that only ever get switched one way.</summary>
+        const string DoorPath = "Scaler/Door";
+        const string WiresPath = "Scaler/Powerbox/Wires";
+        const string EatenWiresPath = "Scaler/Powerbox/EatenWires";
+
+        /// <summary>
+        /// Rebuilds a closed cage that a previous save left open.
+        /// </summary>
+        /// <remarks>
+        /// Opening a cage is a UnityEvent: the wires go, the chewed wires appear,
+        /// the door goes. Vanilla never puts any of the three back, because
+        /// <c>OnLoaded</c> only restores the horse behind them, and it never has
+        /// to: a launch loads one save. Here the area scenes outlive the save, so
+        /// a cage freed in an earlier run is still a doorway in the next one.
+        /// Called after every save load, which is when the truth can change.
+        /// </remarks>
+        public static void RestoreClosedCages()
+        {
+            for (var index = Cages.Count - 1; index >= 0; index--)
+            {
+                var cage = Cages[index];
+                if (cage == null)
+                {
+                    Cages.RemoveAt(index);
+                    continue;
+                }
+
+                if (OpenRef(cage))
+                {
+                    // Vanilla replays the whole event for an open cage on load,
+                    // so this half needs nothing.
+                    continue;
+                }
+
+                SetActive(cage, DoorPath, true);
+                SetActive(cage, WiresPath, true);
+                SetActive(cage, EatenWiresPath, false);
+            }
+        }
+
+        static void SetActive(GlueFactoryCage cage, string path, bool active)
+        {
+            var target = cage.transform.Find(path);
+            if (target != null && target.gameObject.activeSelf != active)
+            {
+                target.gameObject.SetActive(active);
+            }
+        }
+
         public static void RefreshAll()
         {
             for (var index = Cages.Count - 1; index >= 0; index--)
