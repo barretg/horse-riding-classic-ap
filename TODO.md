@@ -79,3 +79,79 @@
   new item pool; the arithmetic checks out on paper (pool sums to 118 in every
   configuration, solo ceiling is still exactly 80 at the defaults) but that is not
   the same as a real generate.
+
+
+## NEXT TEST ROUND RESULTS 9-2-26 2am
+* Crystals are still interactable without receiving them
+* If the game is paused, receiving the apples still doesn't trigger a breeding cutscene
+* Wasn't able to beat the game due to lack of speed.
+  * I think we should have some percentage of the filler items be "breeding time" or something similar to ensure the user can breed up enough
+    in order to beat the final goal. If all apples are in the world we don't need any, but there should be one for every 5 apples that are *not*
+    in the world. These should be marked "useful" not filler. Then a random percent of filler items between 5 and 20 percent should always be
+    replaced with "useful" breeding time items to ensure there's always going to be enough.
+
+
+## FIXES FOR THAT ROUND
+
+* **Crystals gated.** `Crystal.ChangeMaterial` is the whole interaction, so a
+  prefix on it is the same gate the NPCs get. The crystals will not cycle until
+  `Crystals` arrives. There is nothing to hang a red cross on, so the reason goes
+  to the message log instead, rate limited to once per 20s so bumping a crystal
+  cannot spam it.
+
+* **Breeding while paused.** Cause: `PauseMenu.SetPaused` sets `Time.timeScale` to
+  zero, and `HorseBreedingMenu` runs its whole entrance on coroutines that wait on
+  scaled time. A breeding started from a paused frame arrives stuck on the first
+  frame of a fade and never advances. The pump now waits for `Time.timeScale > 0`
+  and logs "breeding is waiting for you to unpause". The queue drains on unpause.
+
+* **`Breeding Time` item added**, `useful`, id `ITEM_BASE_ID + 3`. Count is
+  `(99 - apple_items) // 5` plus a rolled 5-20% of the carrots, clamped to the
+  carrots available, rolled from the world's own `random` so it is reproducible
+  from the seed. What that yields:
+
+  | apple pool | carrots before | Breeding Time | carrots after | horses from apples | total horses |
+  |---:|---:|---:|---:|---:|---:|
+  | 99 | 1 | 0 | 1 | 9 | 9 |
+  | 90 | 10 | 1-3 | 7-9 | 9 | 10-12 |
+  | 80 | 20 | 4-7 | 13-16 | 8 | 12-15 |
+  | 60 | 40 | 9-15 | 25-31 | 6 | 15-21 |
+  | 20 | 80 | 19-31 | 49-61 | 2 | 21-33 |
+
+  Checked exhaustively: 100 apple pools x 200 rolls each, the pool sums to 118
+  every time with no negative carrot count.
+
+  One thing to watch, because it follows your spec rather than overriding it: a
+  small apple pool now yields more horses than vanilla can hand out at all (33
+  against vanilla's 9 at a 20-apple pool). That is the floor doing its job, since
+  20 apples is otherwise a whole run on 2 horses, but the breeding curve has never
+  been exercised that far out.
+
+* **`tools/package_apworld.py` added.** Writes `build/horse_riding_classic.apworld`
+  and stops there. It does not copy into any Archipelago install.
+
+* **Final race failsafe added.** Prefix on `Race.StartRace`, scoped to the trench
+  run. Once the goal condition is met, the rebel general will not start the race
+  for a horse with `horsePower <= 120` or `neighStamina <= 70`; they hand over a
+  breeding instead, as many times as it takes. The dialogue still plays, so the
+  general does not read as a locked door, and only the race is withheld.
+
+  Confirmed the general is the right NPC and is strictly behind the grate.
+  Resolved with full TRS the order is `HorseStorage` (martyr, grate) at
+  (8873, -1651, -1672), then `TrenchRun` (general, race) at (8786, -2067, -12),
+  then `FinalWall` on `TrenchRunComplete`, then the golden apple. So the failsafe
+  cannot fire anywhere reachable early.
+
+  Working through `GenerateMate` and `BreedFunction`, a stat lands at roughly
+  `(current + 2.5 + generation / 2.5) * 1.0375` per breeding from a 50/50 start.
+  That is ~10 breedings to clear 120 power and ~4 to clear 70 stamina, so power is
+  the real gate and stamina almost never binds. A default seed hands out 12-15
+  breedings, so a normally bred horse never sees the failsafe.
+
+  The failsafe horse deliberately does not count against the queue's
+  `BreedsDelivered` -- that counter is what the received items paid for, and
+  charging a failsafe horse to it would cancel one the player is separately owed.
+
+* Both `build/` artifacts are rebuilt and current as of this round.
+
+## TODO: fill this in with next round of fix/testing

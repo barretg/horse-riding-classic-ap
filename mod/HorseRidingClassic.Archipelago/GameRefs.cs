@@ -29,6 +29,7 @@ namespace HorseRidingClassic.Archipelago
         static AppleDataListSaveEntry collectedApples;
         static HorseCageDataListSaveEntry horseCageDatas;
         static GameModeSaveEntry gameMode;
+        static HorseDataSaveEntry currentHorse;
 
         /// <summary>Captured from Apple, for the breeding redirect.</summary>
         public static BoolSaveEntry NewHorseOwed;
@@ -84,6 +85,48 @@ namespace HorseRidingClassic.Archipelago
 
                 return gameMode;
             }
+        }
+
+        /// <summary>
+        /// The horse the player is riding. One instance, named "Current Horse".
+        /// </summary>
+        public static HorseDataSaveEntry CurrentHorse
+        {
+            get
+            {
+                if (currentHorse == null)
+                {
+                    currentHorse = FindEntry<HorseDataSaveEntry>();
+                }
+
+                return currentHorse;
+            }
+        }
+
+        /// <summary>
+        /// The current horse's speed and stamina, or the starting horse's 50/50
+        /// when the save has not loaded yet.
+        /// </summary>
+        /// <remarks>
+        /// Falling back to the starting values rather than to zero matters: zero
+        /// would read as "impossibly slow" to the final-race failsafe and hand out
+        /// a horse for a save that simply is not loaded.
+        /// </remarks>
+        public static bool TryGetHorseStats(out float horsePower, out float neighStamina)
+        {
+            horsePower = 50f;
+            neighStamina = 50f;
+
+            var entry = CurrentHorse;
+            if (entry == null)
+            {
+                return false;
+            }
+
+            var horse = entry.Value;
+            horsePower = horse.horsePower;
+            neighStamina = horse.neighStamina;
+            return true;
         }
 
         /// <summary>Apples physically picked up. The vanilla counter, unchanged.</summary>
@@ -183,6 +226,7 @@ namespace HorseRidingClassic.Archipelago
             collectedApples = null;
             horseCageDatas = null;
             gameMode = null;
+            currentHorse = null;
             boolEntries.Clear();
         }
 

@@ -2,7 +2,8 @@
 Horse Riding Classic (Juice Cube) Archipelago world.
 
 Locations are the 99 ordinary apples plus the 19 glue factory cages. Items are
-apples, 17 unlocks and the Tooth Sharpener, padded with carrots. Collecting
+apples, 17 unlocks and the Tooth Sharpener, padded with Breeding Time and
+carrots. Collecting
 an apple in game sends a check instead of granting an apple; the apples that
 open the area gates come from the multiworld. The goal is the golden apple
 behind the grate.
@@ -20,6 +21,7 @@ from worlds.AutoWorld import WebWorld, World
 from .Items import (
     ALL_UNLOCKS,
     APPLE,
+    BREEDING_TIME,
     FILLER,
     ITEM_NAME_GROUPS,
     ITEM_NAME_TO_ID,
@@ -27,6 +29,7 @@ from .Items import (
     TOOTH_SHARPENER,
     TOTAL_LOCATIONS,
     apple_count,
+    breeding_time_count,
     filler_count,
 )
 from .Locations import (
@@ -301,7 +304,15 @@ class HorseRidingClassicWorld(World):
         pool += [self.create_item(name) for name in ALL_UNLOCKS]
         pool.append(self.create_item(TOOTH_SHARPENER))
 
-        filler = filler_count(self.apple_items)
+        # Rolled here rather than in generate_early because nothing before this
+        # point needs the number, and the world's random is already seeded.
+        # World.random predates the OptionError import this file already guards
+        # for, but only just, so fall back the same way.
+        rng = getattr(self, "random", None) or self.multiworld.random
+        breeding = breeding_time_count(self.apple_items, rng)
+        pool += [self.create_item(BREEDING_TIME) for _ in range(breeding)]
+
+        filler = filler_count(self.apple_items, breeding)
         pool += [self.create_item(FILLER) for _ in range(filler)]
 
         assert len(pool) == TOTAL_LOCATIONS, (

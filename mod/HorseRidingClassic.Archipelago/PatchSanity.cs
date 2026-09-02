@@ -8,6 +8,7 @@ using HorseRidingClassic.Source.Apples.Groups;
 using HorseRidingClassic.Source.Common;
 using HorseRidingClassic.Source.GameModes;
 using HorseRidingClassic.Source.GameState;
+using HorseRidingClassic.Source.HorseBreeding;
 using HorseRidingClassic.Source.Menus.WinScreen;
 using HorseRidingClassic.Source.NonPlayerCharacters.Common;
 using HorseRidingClassic.Source.SaveSystem;
@@ -56,6 +57,11 @@ namespace HorseRidingClassic.Archipelago
             CheckField(problems, typeof(EnabledIfBoolSaveEntry), "enableIf", "target", "saveEntry");
 
             CheckMethod(problems, typeof(NPCDialogue), "OnTriggerEnter", "Update", "OnDisable");
+
+            CheckMethod(problems, typeof(Crystal), "ChangeMaterial");
+
+            CheckMethod(problems, typeof(Race), "StartRace");
+            CheckField(problems, typeof(HorseData), "horsePower", "neighStamina");
 
             CheckMethod(problems, typeof(RunningBuildingSequence), "Start", "PhaseValueChange");
             CheckField(problems, typeof(RunningBuildingSequence), "phase");

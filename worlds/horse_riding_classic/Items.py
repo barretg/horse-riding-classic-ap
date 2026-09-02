@@ -10,13 +10,14 @@ from typing import Dict, List, NamedTuple
 
 from BaseClasses import ItemClassification
 
-from .Locations import BASE_ID
+from .Locations import APPLES, BASE_ID
 
 ITEM_BASE_ID = BASE_ID + 2000
 
 APPLE = "Apple"
 TOOTH_SHARPENER = "Tooth Sharpener"
 FILLER = "A Carrot"
+BREEDING_TIME = "Breeding Time"
 
 NPC_UNLOCKS: List[str] = [
     "Crystals",
@@ -69,6 +70,12 @@ ITEM_TABLE: Dict[str, ItemData] = {
     APPLE: ItemData(ITEM_BASE_ID + 0, ItemClassification.progression),
     TOOTH_SHARPENER: ItemData(ITEM_BASE_ID + 1, ItemClassification.progression),
     FILLER: ItemData(ITEM_BASE_ID + 2, ItemClassification.filler),
+    # Useful rather than progression: no rule anywhere requires a horse, so
+    # marking these progression would make fill treat them as gating items and
+    # protect them for no reason. They are also not filler, because a run can be
+    # unwinnable in practice without enough of them, and filler is exactly the
+    # class Archipelago is free to discard or swap out.
+    BREEDING_TIME: ItemData(ITEM_BASE_ID + 3, ItemClassification.useful),
 }
 
 for _i, _name in enumerate(NPC_UNLOCKS):
@@ -92,6 +99,7 @@ ITEM_NAME_GROUPS: Dict[str, set] = {
     "NPC Unlocks": set(ALL_UNLOCKS),
     "Apple Groups": set(NPC_UNLOCKS),
     "Apples": {APPLE},
+    "Horses": {BREEDING_TIME},
 }
 
 TOTAL_LOCATIONS = 118
@@ -127,5 +135,55 @@ def apple_count(
     return count
 
 
-def filler_count(apples: int) -> int:
+BREEDING_TIME_PER_MISSING_APPLES = 5
+"""One guaranteed Breeding Time for every 5 apples the pool is short of 99."""
+
+BREEDING_TIME_FILLER_SHARE = (5, 20)
+"""Inclusive percent range of the remaining carrots to convert, rolled per world."""
+
+
+def raw_filler_count(apples: int) -> int:
+    """Slots left once apples and progression are placed. The Breeding Time
+    items and the carrots share this number between them."""
     return TOTAL_LOCATIONS - apples - NON_APPLE_PROGRESSION
+
+
+def breeding_time_count(apples: int, random) -> int:
+    """How many Breeding Time items belong in the pool.
+
+    Horses are the game's speed, and in this randomiser they are earned by
+    *receiving* apples rather than by finding them: one breeding per ten, from
+    ``Apple.applesNeededForBreeding``. So a pool smaller than the full 99 is a
+    pool that hands out fewer horses than vanilla would, and the last stretch of
+    the run gets slower exactly as the goal gets further away. At the defaults
+    that is 80 apples for 8 horses instead of 9, and playtesting found the
+    difference decisive rather than cosmetic.
+
+    Two contributions, and they add:
+
+    - **A floor that repays the deficit.** One item per five apples missing from
+      the pool, which is zero when every apple is in it. This is the part that
+      makes a small pool no worse than a full one.
+    - **A rolled share of the carrots**, 5 to 20 percent, so that even a full
+      pool has some slack and two seeds with the same options do not hand out
+      identical horses.
+
+    Rolled from the world's own ``random`` so it stays reproducible from the
+    seed, and clamped to the carrots actually available so the pool cannot
+    overflow its locations.
+    """
+    available = raw_filler_count(apples)
+    if available <= 0:
+        return 0
+
+    missing = max(0, len(APPLES) - apples)
+    floor = missing // BREEDING_TIME_PER_MISSING_APPLES
+
+    low, high = BREEDING_TIME_FILLER_SHARE
+    share = round(available * random.randint(low, high) / 100)
+
+    return min(floor + share, available)
+
+
+def filler_count(apples: int, breeding_time: int = 0) -> int:
+    return raw_filler_count(apples) - breeding_time

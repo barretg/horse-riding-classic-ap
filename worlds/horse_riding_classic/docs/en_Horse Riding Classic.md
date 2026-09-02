@@ -22,9 +22,24 @@ conversations happen once and replace the NPC with someone who has nothing left
 to give, so being allowed to have them early would cost you the apple for the
 rest of the run.
 
+The crystal puzzle in the forest will not turn until `Crystals` arrives, for the
+same reason.
+
 The nineteen horses caged in the glue factory are checks too, in every
 configuration. Freeing one needs the Tooth Sharpener so your horse can chew
 through the wires.
+
+Breeding a faster horse normally happens every ten apples you pick up. Here it
+happens every ten apples you *receive*, so a smaller apple pool would quietly
+mean a slower horse for the whole run. `Breeding Time` items make up the
+difference: one for every five apples missing from the pool, plus a rolled share
+of the carrots. Receiving one sends you straight to the breeding screen, and if
+several arrive at once they queue up rather than collapsing into one.
+
+As a last resort, the rebel general at the final race will not start it for a
+horse that cannot win. Talk to them on a slow horse and they breed you a better
+one instead, as many times as it takes. A run cannot end up stranded at the
+finish line for want of speed.
 
 ## What is the goal?
 
@@ -42,7 +57,8 @@ Both modes use the same `apple_goal_requirement`, which defaults to 80.
 
 ## Which items can be in another player's world?
 
-All of them: apples, the seventeen unlocks, the Tooth Sharpener, and carrots.
+All of them: apples, the seventeen unlocks, the Tooth Sharpener, Breeding Time,
+and carrots.
 
 ## What does another world's item look like in this game?
 

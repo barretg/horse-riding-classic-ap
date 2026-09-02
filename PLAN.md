@@ -613,9 +613,20 @@ the "quest first, item later" order that §2.6 allows for apple groups is no lon
 available for the NPC half. The alternative is losing apples permanently, which is
 not a trade.
 
-`Crystals` and `Roulette` are the two unlocks with no NPC behind them. Neither
-needs this: the crystals and the jackpot are repeatable-in-effect, and §2.6's
-persisted quest record already handles either order for both.
+`Crystals` and `Roulette` are the two unlocks with no NPC behind them, so
+`NPCDialogue` cannot reach either.
+
+`Roulette` needs nothing further: the jackpot is repeatable, and §2.6's persisted
+quest record handles either order.
+
+**`Crystals` did need something, and the first pass got the reasoning wrong.** It
+argued the puzzle was harmless to leave open, because the completion is persisted
+and the apples appear when the item lands. That is true of the apples and beside
+the point: solving a puzzle and being shown nothing reads as a broken mod, with
+nothing to tell the player it was recorded. `Crystal.ChangeMaterial` is the whole
+interaction, and a prefix on it is the same gate the NPCs get. There is nothing to
+draw a marker on, so the reason goes to the message log instead, rate limited so
+bumping a crystal cannot spam it.
 
 ### 2.11 The factory's first grate opens on arrival
 
@@ -636,6 +647,55 @@ the grate's state directly, so nothing about the save changes.
 
 Only that grate. The last grate before the golden apple stays exactly as designed,
 opened by the rebel martyr, who appears on the goal condition.
+
+### 2.12 The final race cannot be lost for good
+
+Everything else in this plan is a question of **reachability**, which is what
+Archipelago's fill reasons about and what §4.5 and §4.6 protect. The trench run is
+not a reachability problem. It is a timed race against `TrenchRunRace`, and
+winning it depends on how fast the horse is, which depends on how many breedings
+the multiworld happened to hand out and when.
+
+That makes a category of failure the logic cannot see: a seed that is beatable by
+Archipelago's definition and impossible to finish in practice. It is also the
+worst possible place for it, because by the time the player reaches the general
+every apple has already been spent and there is no way back. The first full
+playthrough attempt died exactly here.
+
+`Breeding Time` (§4.4) makes it unlikely by putting horses back into the pool.
+This makes it impossible:
+
+> Once the goal condition is met, the rebel general will not start the race for a
+> horse that cannot win it. Talking to them hands over a horse instead, and goes
+> on doing so until `horsePower > 120` and `neighStamina > 70`.
+
+The layout confirms the general is the right place for it. Resolved with full TRS,
+the run is `HorseStorage` (martyr, grate) at (8873, -1651, -1672), then `TrenchRun`
+(general, race) at (8786, -2067, -12), then `FinalWall` opens on `TrenchRunComplete`,
+then the golden apple. So the general is the last interaction before the goal and
+strictly behind the grate: the failsafe cannot fire anywhere a player could reach
+early.
+
+**Why those numbers.** A starting horse is 50/50, and working through
+`GenerateMate` and `BreedFunction` each breeding lands a stat at roughly
+`(current + 2.5 + generation / 2.5) * 1.0375` on average. That puts `horsePower`
+past 120 at around the tenth breeding and `neighStamina` past 70 at around the
+fourth, so horsePower is the real gate and the stamina clause almost never binds.
+For scale, a default seed hands out 12 to 15 breedings, so a player who bred as
+they went is already past this and never sees the failsafe at all. It costs
+nothing in the runs that did not need it, which is the whole point of a failsafe.
+
+**Implemented as a prefix on `Race.StartRace`**, not on the general's dialogue.
+The dialogue still plays, which is what keeps the general feeling like an NPC
+rather than a locked door, and only the race is withheld. The trench run is
+identified by the race object's name *or* by an ancestor named `TrenchRun`, on the
+principle that a failsafe going quiet after a rename is worse than one that fires
+somewhere mildly unexpected.
+
+The horse handed over here deliberately does **not** count against the breeding
+queue's `BreedsDelivered`. That counter records what the received items have paid
+for; a failsafe horse is not something the multiworld sent, and charging it to the
+queue would cancel a horse the player is separately owed.
 
 ---
 
@@ -707,7 +767,17 @@ alternative but adds a dependency for little gain at this scale.
    interrupted; the count is capped one short of the pool to match. That cap is
    applied to the apple count rather than used as an "are we at the end" test,
    which is what an earlier revision did, and which cancelled every owed horse at
-   once if the whole pool arrived in a single burst.
+   once if the whole pool arrived in a single burst. `Breeding Time` items are
+   added on top of the apple maths and are not subject to that cap, since they are
+   horses in their own right rather than a count of apples.
+
+   **Never start one while the clock is stopped.** `PauseMenu.SetPaused` sets
+   `Time.timeScale` to zero, and `HorseBreedingMenu` drives its entire entrance
+   through coroutines that wait on scaled time, so a cutscene started from a
+   paused frame arrives stuck on the first frame of a fade and never advances.
+   The pump therefore waits on `Time.timeScale > 0`, which is also what §2.8
+   promised in the first place: apples that land while the game is paused are
+   owed, not lost, and the queue drains the moment play resumes.
 
 **Prefix on `AppleGate.OnCollectedApplesChanged` and `AppleGate.Update`.** Replace the
 `collectedApples.TotalCollected` read with `ApState.ReceivedApples` (§2.4, always
@@ -1128,8 +1198,42 @@ guard against the two rules drifting apart later.
 | 12 group unlocks: `Crystals`, `Wizard`, `Free Horse`, `Roulette`, `Gorge Race`, `Dare Devil`, `Jailor`, `Horseboy`, `City Race`, `???`, `Sacrifice`, `Metal Horse Race` | 12 | Progression |
 | 5 single-apple unlocks (§1.9): `Bear Spray`, `Mole Miner`, `Construction Horse`, `Doctor Evil`, `Dentist` | 5 | Progression |
 | `Tooth Sharpener` | 1 | Progression |
-| **`A Carrot`** | `100 - apple_items` (default **20**) | Filler |
+| **`Breeding Time`** | see below (default **4-7**) | **Useful** |
+| **`A Carrot`** | the rest (default **13-16**) | Filler |
 | | **118** | |
+
+**`Breeding Time`, and why the pool needed it.** Horses are the game's speed, and
+§3.2 redirects breeding from apples *collected* to apples *received*: one horse
+per ten, from `Apple.applesNeededForBreeding`. That is a fair redirect and it has
+a consequence nobody costed. A pool of 80 apples is 8 horses where vanilla's 99
+would have been 9, and the shortfall lands on the end of the run, where the goal
+is furthest away and the player is slowest. The first full playthrough attempt
+failed on exactly this.
+
+```python
+missing  = 99 - apple_items                     # apples not in the pool
+floor    = missing // 5                          # 0 when the pool is full
+share    = round(raw_filler * randint(5, 20) / 100)
+breeding = min(floor + share, raw_filler)
+carrots  = raw_filler - breeding
+```
+
+The floor repays the deficit, so a small pool is never worse than a full one, and
+it is zero when every apple is in the world. The rolled share is on top, so even a
+full pool has some slack and two seeds with the same options differ. Rolled from
+the world's own `random`, so it is reproducible from the seed.
+
+**Useful, not progression, and not filler.** No rule anywhere requires a horse, so
+progression would have fill protect these for nothing. Filler is worse: filler is
+the class Archipelago is free to discard or swap, and these are the difference
+between a winnable run and a slow one.
+
+At the extremes: 99 apples yields 0, because 9 horses is what vanilla gives and
+nothing is owed. 20 apples yields 19 to 31, which is far more horses than vanilla
+can hand out at all. That is the formula working as specified rather than
+overshooting, since a 20-apple pool is otherwise a whole run on 2 horses, but it
+is worth a look in play testing to confirm the breeding curve holds up that far
+out.
 
 Item ids for the five late additions start at `ITEM_BASE_ID + 30` rather than
 continuing the `+10` block, so the twelve group unlocks keep the ids they
@@ -1475,6 +1579,18 @@ these is a specific thing to go and look at.
 - Receive a burst of apples worth several horses at once, and confirm the breeding
   cutscene runs once per owed horse rather than once in total. Then do the same
   while disconnected, and confirm the queue drains on the next load.
+- Try to turn a crystal before `Crystals` has arrived. Nothing should change and
+  the message log should say why.
+- Receive apples worth a horse while the pause menu is open, then unpause. The
+  breeding should start on unpause, not be lost and not start frozen.
+- Play a seed far enough to need the speed. `Breeding Time` is the untested part
+  of this round: check that the horses arrive at a useful rate, and specifically
+  that a very small apple pool, which now yields more horses than vanilla can,
+  does not break the breeding curve.
+- Reach the rebel general on a deliberately slow horse and confirm the failsafe
+  fires: the dialogue should play, the race should not start, a breeding should,
+  and repeating it should eventually let the race through. Then confirm a normally
+  bred horse walks straight past it and never sees a failsafe breeding at all.
 - Confirm the two attributions that were corrected after the first play test:
   `Apple #011` should be sitting in the crane hook and drop when the construction
   horse is fired, and `Apple #086` should be the only one of the three cave apples
@@ -1482,7 +1598,9 @@ these is a specific thing to go and look at.
 
 **Phase 6: packaging and docs.** `tools/package_mod.py` builds Release and writes
 `build/HorseRidingClassic-Archipelago-vX.Y.Z.zip` in the §5 layout, with the README
-and the apple artwork included.
+and the apple artwork included. `tools/package_apworld.py` writes
+`build/horse_riding_classic.apworld`. Both stop at `build/`; copying either into a
+game folder or an Archipelago `custom_worlds/` is a deliberate step the user takes.
 
 ---
 
@@ -1499,6 +1617,10 @@ and the apple artwork included.
 | Matching a factory grate by its target's name catches the wrong one; all three are named `Grate` | ~~Low~~ **Observed** | Hit in testing: the tutorial grate was captured and the route to the caged horses sealed. Grates are now matched on the save entry they are bound to (§1.8, §3.2) |
 | Talking to a gated NPC before its item arrives spends the interaction permanently | ~~Not considered~~ **Observed** | Hit in testing, including a hard softlock in the Horseboy duel. `NPCDialogue.OnTriggerEnter` is suppressed for locked NPCs and the marker turns into a red cross (§2.10) |
 | Apples arriving in a burst deliver one horse instead of the several owed | ~~Not considered~~ **Observed** | Breeding is a persisted earned-vs-delivered queue latched on `New Horse Owed`, so bursts and offline arrivals both drain in order (§3.2) |
+| A breeding started while the game is paused never runs, because its coroutines wait on scaled time | ~~Not considered~~ **Observed** | The pump waits on `Time.timeScale > 0` and says so in the message log; the queue drains on unpause (§3.2) |
+| The crystal puzzle is solvable before `Crystals` arrives, and solving it appears to do nothing | ~~Judged harmless~~ **Observed** | `Crystal.ChangeMaterial` is now gated like an NPC, with the reason in the message log (§2.10) |
+| A pool smaller than 99 apples silently hands out fewer horses than vanilla, and the run is too slow to finish | ~~Not considered~~ **Observed** | `Breeding Time` items, floored at one per five missing apples plus a rolled 5-20 percent of the carrots (§4.4) |
+| A seed is reachable by fill's definition but the trench run cannot be won, with every apple already spent | Low, and unrecoverable when it happens | The rebel general breeds instead of racing until `horsePower > 120` and `neighStamina > 70` (§2.12). This is a hard floor rather than a probabilistic one, so the failure mode is closed rather than made rarer |
 | Summing local positions instead of composing full TRS misattributes anything under a rotated parent (§1.9) | ~~Unknown~~ **Observed** | Cost one wrong attribution: the crane apple was read as `Apple #015` when it is `Apple #011` sitting inside the hook. Position analysis now composes rotation and scale; the other four attributions were re-derived and are unchanged |
 | Solo fill fails at `factory_access = apple_goal_requirement` (zero slack, §4.6) | ~~Medium~~ **Closed** | Observed and fixed in Phase 4: Rule 4 declares the sphere-1 unlocks as early items, after which the defaults generate on 15/15 solo seeds |
 | Player lowers `apple_goal_requirement` and leaves access defaults, producing an unsatisfiable seed | High without validation | §4.6 Rule 1, with an error naming the offending option |

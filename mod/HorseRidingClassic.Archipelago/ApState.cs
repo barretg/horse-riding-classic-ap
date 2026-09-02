@@ -26,6 +26,17 @@ namespace HorseRidingClassic.Archipelago
 
         public static bool HasToothSharpener { get; private set; }
 
+        /// <summary>
+        /// Breeding Time items received. Each one is a horse owed, on top of the
+        /// horses the received apples have earned.
+        /// </summary>
+        /// <remarks>
+        /// A pool smaller than 99 apples hands out fewer horses than vanilla
+        /// would, and horses are the game's speed. These make up the difference
+        /// (PLAN.md section 4.4).
+        /// </remarks>
+        public static int ReceivedBreedingTime { get; private set; }
+
         static readonly HashSet<string> ReceivedUnlocks = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
@@ -156,6 +167,7 @@ namespace HorseRidingClassic.Archipelago
         {
             ReceivedApples = 0;
             HasToothSharpener = false;
+            ReceivedBreedingTime = 0;
             ReceivedUnlocks.Clear();
             NotifyChanged();
         }
@@ -175,6 +187,10 @@ namespace HorseRidingClassic.Archipelago
             else if (itemName == AppleTable.ItemToothSharpener)
             {
                 HasToothSharpener = true;
+            }
+            else if (itemName == AppleTable.ItemBreedingTime)
+            {
+                ReceivedBreedingTime++;
             }
             else if (itemName == AppleTable.ItemFiller)
             {

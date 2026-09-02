@@ -2,6 +2,7 @@ using System;
 using HorseRidingClassic.Archipelago.Data;
 using HorseRidingClassic.Archipelago.Patches;
 using HorseRidingClassic.Source.GameState;
+using UnityEngine;
 
 namespace HorseRidingClassic.Archipelago
 {
@@ -17,6 +18,9 @@ namespace HorseRidingClassic.Archipelago
     public static class ItemApplier
     {
         static int appliedCount;
+
+        /// <summary>Whether the queue is currently held up by a paused clock.</summary>
+        static bool deferredForPause;
 
         public static int AppliedCount
         {
@@ -68,7 +72,8 @@ namespace HorseRidingClassic.Archipelago
         }
 
         /// <summary>
-        /// How many breeding cutscenes the received apples have earned in total.
+        /// How many breeding cutscenes have been earned in total, from received
+        /// apples and from Breeding Time items.
         /// </summary>
         /// <remarks>
         /// Breeding is redirected from collected apples to received ones
@@ -84,10 +89,15 @@ namespace HorseRidingClassic.Archipelago
         /// </remarks>
         static int BreedsEarned()
         {
+            // Breeding Time items are horses in their own right and do not go
+            // through the apple maths at all, so they still count when no apple
+            // has loaded to tell us the divisor.
+            var earned = ApState.ReceivedBreedingTime;
+
             var needed = GameRefs.ApplesNeededForBreeding;
             if (needed <= 0)
             {
-                return 0;
+                return earned;
             }
 
             var apples = ApState.ReceivedApples;
@@ -97,7 +107,7 @@ namespace HorseRidingClassic.Archipelago
                 apples = ceiling - 1;
             }
 
-            return apples <= 0 ? 0 : apples / needed;
+            return apples <= 0 ? earned : earned + apples / needed;
         }
 
         /// <summary>
@@ -130,6 +140,7 @@ namespace HorseRidingClassic.Archipelago
             var earned = BreedsEarned();
             if (sidecar.BreedsDelivered >= earned)
             {
+                deferredForPause = false;
                 return;
             }
 
@@ -142,17 +153,85 @@ namespace HorseRidingClassic.Archipelago
                 return;
             }
 
-            sidecar.BreedsDelivered++;
-            SaveIsolation.Flush();
+            // Never start a breeding while the clock is stopped. PauseMenu sets
+            // timeScale to zero, and HorseBreedingMenu drives its whole entrance
+            // through coroutines that wait on scaled time, so a cutscene started
+            // here arrives frozen on the first frame of a fade and never
+            // advances. Waiting is also what section 3.2 promised: apples that
+            // land while the game is paused are owed, not lost, and the queue
+            // drains the moment play resumes.
+            if (Time.timeScale <= 0f)
+            {
+                if (!deferredForPause)
+                {
+                    deferredForPause = true;
+                    ArchipelagoClient.Log(
+                        "breeding is waiting for you to unpause");
+                }
+
+                return;
+            }
+
+            deferredForPause = false;
+
+            // Start first, count second. If the handover cannot happen this frame
+            // after all, the horse stays owed rather than being marked delivered
+            // and quietly lost.
+            if (StartBreeding())
+            {
+                sidecar.BreedsDelivered++;
+                SaveIsolation.Flush();
+            }
+        }
+
+        /// <summary>
+        /// Hands over one horse outside the queue, for the final-race failsafe.
+        /// </summary>
+        /// <remarks>
+        /// Deliberately does not touch <c>BreedsDelivered</c>. That counter is the
+        /// record of what the received items have paid for, and a failsafe horse
+        /// is not something the multiworld sent; charging it against the queue
+        /// would cancel a horse the player is separately owed
+        /// (PLAN.md section 2.12).
+        /// </remarks>
+        public static bool RequestBreedingNow()
+        {
+            if (!ApSession.InGame || !ApSession.CanPlay)
+            {
+                return false;
+            }
+
+            return StartBreeding();
+        }
+
+        /// <summary>
+        /// Puts the game into the breeding scene, or reports why it cannot.
+        /// </summary>
+        static bool StartBreeding()
+        {
+            var newHorseOwed = GameRefs.NewHorseOwed;
+            if (newHorseOwed == null || newHorseOwed.Value)
+            {
+                return false;
+            }
+
+            if (Time.timeScale <= 0f)
+            {
+                return false;
+            }
+
+            // Everything that can refuse is checked before the flag is written, so
+            // a refusal cannot leave a horse owed in the save but uncounted here.
+            var manager = GameManager.Instance;
+            if (manager == null)
+            {
+                return false;
+            }
 
             newHorseOwed.Value = true;
             GameRefs.Save();
-
-            var manager = GameManager.Instance;
-            if (manager != null)
-            {
-                manager.LoadBreeding();
-            }
+            manager.LoadBreeding();
+            return true;
         }
 
         /// <summary>

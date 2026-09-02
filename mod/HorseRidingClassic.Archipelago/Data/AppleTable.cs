@@ -23,6 +23,7 @@ namespace HorseRidingClassic.Archipelago.Data
         public const string ItemApple = "Apple";
         public const string ItemToothSharpener = "Tooth Sharpener";
         public const string ItemFiller = "A Carrot";
+        public const string ItemBreedingTime = "Breeding Time";
 
         /// <summary>Apple save id (as reported by Apple.ID) to AP location id.</summary>
         public static readonly Dictionary<int, long> SaveIdToLocation =
@@ -377,6 +378,7 @@ namespace HorseRidingClassic.Archipelago.Data
             { 9942000, "Apple" },
             { 9942001, "Tooth Sharpener" },
             { 9942002, "A Carrot" },
+            { 9942003, "Breeding Time" },
             { 9942010, "Crystals" },
             { 9942011, "Wizard" },
             { 9942012, "Free Horse" },

@@ -74,7 +74,13 @@ for the rest of the run.
 Horses are earned by receiving apples rather than by finding them. If a pile of
 apples arrives at once, or arrives while you are disconnected or in a menu, you
 are owed one breeding per ten apples and they queue up rather than collapsing
-into one.
+into one. Breeding Time items are horses in their own right.
+
+The crystals in the forest will not turn until Crystals arrives.
+
+The rebel general at the final race will not start it for a horse that cannot
+win. Talk to them on a slow horse and they breed you a better one instead, as
+many times as it takes.
 
 Settings
 --------
