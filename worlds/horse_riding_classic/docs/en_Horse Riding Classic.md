@@ -34,7 +34,9 @@ happens every ten apples you *receive*, so a smaller apple pool would quietly
 mean a slower horse for the whole run. `Breeding Time` items make up the
 difference: one for every five apples missing from the pool, plus a rolled share
 of the carrots. Receiving one sends you straight to the breeding screen, and if
-several arrive at once they queue up rather than collapsing into one.
+several arrive at once they queue up rather than collapsing into one. Taking the
+golden apple ends the queue, so apples other players find afterwards do not
+interrupt a sweep of the last checks.
 
 As a last resort, the rebel general at the final race will not start it for a
 horse that cannot win. Talk to them on a slow horse and they breed you a better

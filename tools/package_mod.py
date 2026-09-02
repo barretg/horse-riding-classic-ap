@@ -74,13 +74,25 @@ for the rest of the run.
 Horses are earned by receiving apples rather than by finding them. If a pile of
 apples arrives at once, or arrives while you are disconnected or in a menu, you
 are owed one breeding per ten apples and they queue up rather than collapsing
-into one. Breeding Time items are horses in their own right.
+into one. Breeding Time items are horses in their own right. Once you take the
+golden apple the run is over and no more breedings are handed out, so sweeping
+the last checks is not interrupted by them.
 
 The crystals in the forest will not turn until Crystals arrives.
 
 The rebel general at the final race will not start it for a horse that cannot
 win. Talk to them on a slow horse and they breed you a better one instead, as
 many times as it takes.
+
+Reconnecting
+------------
+
+Reconnecting to the room you are already in is safe at any time, including in the
+middle of a level. Connecting to a *different* room saves the run you are in,
+returns you to the title screen and waits for the level to unload before it
+switches files, so the two runs cannot write over each other.
+
+F1 always closes the panel, including when it is showing a notice.
 
 Settings
 --------

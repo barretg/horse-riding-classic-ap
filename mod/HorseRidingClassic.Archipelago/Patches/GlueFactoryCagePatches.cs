@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using HarmonyLib;
+using UnityEngine;
 
 namespace HorseRidingClassic.Archipelago.Patches
 {
@@ -11,6 +12,13 @@ namespace HorseRidingClassic.Archipelago.Patches
     /// Until the Tooth Sharpener arrives the wire-chewing trigger is switched
     /// off, so no cage can be opened at all. When it arrives, all 19 become
     /// openable at once.
+    /// <para>
+    /// Gated in two places, because the first round of testing got through it.
+    /// The trigger is switched off, and CageOpened itself refuses. The second is
+    /// the one that decides: it is the method the scene's UnityEvent actually
+    /// calls, so nothing can free a horse without going through it, whatever the
+    /// trigger does.
+    /// </para>
     /// </remarks>
     [HarmonyPatch(typeof(GlueFactoryCage))]
     public static class GlueFactoryCagePatches
@@ -66,12 +74,31 @@ namespace HorseRidingClassic.Archipelago.Patches
         {
             if (OpenRef(__instance))
             {
+                // Already open, so vanilla is about to no-op anyway. This is the
+                // path OnLoaded takes when it replays the event for a cage that
+                // was freed in an earlier session, and it must not be blocked.
                 return true;
+            }
+
+            if (ApSession.CanPlay && !ApState.HasToothSharpener)
+            {
+                if (Time.realtimeSinceStartup >= nextMessageTime)
+                {
+                    nextMessageTime = Time.realtimeSinceStartup + MessageInterval;
+                    ArchipelagoClient.Log(
+                        "your horse cannot chew through the wires until the "
+                        + "Tooth Sharpener arrives");
+                }
+
+                return false;
             }
 
             LocationSender.SendCage(IndexRef(__instance));
             return true;
         }
+
+        const float MessageInterval = 20f;
+        static float nextMessageTime;
 
         static void ApplyToothGate(GlueFactoryCage cage)
         {
@@ -86,13 +113,23 @@ namespace HorseRidingClassic.Archipelago.Patches
                 return;
             }
 
-            // Disabling the component is enough: OnTriggerEnter does not fire on a
-            // disabled behaviour. OnLoaded calls InvokeOnCollected directly for a
-            // cage that is already open, which is unaffected and should be.
+            // Both the behaviour and the object it sits on. The object is the
+            // one that settles it: a GameObject with no active collider cannot
+            // raise OnTriggerEnter at all, and it holds nothing but this trigger,
+            // so switching it off costs nothing else. OnLoaded calls
+            // InvokeOnCollected directly for a cage that is already open, and a
+            // direct call into a component works whether or not its object is
+            // active, so that path is unaffected and should be.
             var allowed = ApState.HasToothSharpener;
             if (trigger.enabled != allowed)
             {
                 trigger.enabled = allowed;
+            }
+
+            var host = trigger.gameObject;
+            if (host.activeSelf != allowed)
+            {
+                host.SetActive(allowed);
             }
         }
 

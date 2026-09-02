@@ -31,8 +31,34 @@ namespace HorseRidingClassic.Archipelago
         static GameModeSaveEntry gameMode;
         static HorseDataSaveEntry currentHorse;
 
-        /// <summary>Captured from Apple, for the breeding redirect.</summary>
-        public static BoolSaveEntry NewHorseOwed;
+        static BoolSaveEntry newHorseOwed;
+
+        /// <summary>
+        /// The game's own "a horse is waiting for you" flag, for the breeding
+        /// redirect.
+        /// </summary>
+        /// <remarks>
+        /// Captured from Apple when one is loaded, and looked up by name
+        /// otherwise. The lookup is what makes it readable at the title screen:
+        /// GameManager.LoadGame decides whether to open the breeding scene from
+        /// this flag, and it decides before it loads the save file, so anything
+        /// that has to know what the next Play will do cannot wait for an Apple
+        /// to exist.
+        /// </remarks>
+        public static BoolSaveEntry NewHorseOwed
+        {
+            get
+            {
+                if (newHorseOwed == null)
+                {
+                    newHorseOwed = FindBool("New Horse Owed");
+                }
+
+                return newHorseOwed;
+            }
+
+            set { newHorseOwed = value; }
+        }
 
         /// <summary>Captured from Apple. Vanilla is 10; never assume that.</summary>
         public static int ApplesNeededForBreeding = -1;
@@ -227,6 +253,7 @@ namespace HorseRidingClassic.Archipelago
             horseCageDatas = null;
             gameMode = null;
             currentHorse = null;
+            newHorseOwed = null;
             boolEntries.Clear();
         }
 

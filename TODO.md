@@ -155,3 +155,71 @@
 * Both `build/` artifacts are rebuilt and current as of this round.
 
 ## TODO: fill this in with next round of fix/testing
+* Disconnecting and reconnecting got me caught in an infinite death loop and started playing sounds all on top of each other and generally was a bad time
+  * Also the menu wouldn't close when i hit f1 and the entire breeding queue from the previous seed dumped on me
+* I got a breeding cutscene loading my save for the first time after changing to a new seed without receiving one or apples (same slot name though)
+* I could still cut wires without Tooth Sharpener being received
+* On goal, the breeding cutscenes should be stopped because the user collecting will spam them
+
+## FIXES FOR THAT ROUND (9-2-26)
+
+* **Reconnecting reloaded the save file underneath the level.** This is the root
+  cause of the death loop and the stacked audio, and it was one line of intent:
+  every successful connect called `Bind`, and `Bind` calls
+  `SaveEntryManager.Load()`. That rewrites every save entry and then raises
+  `Loaded` on every listener, so a reconnect mid-level re-applied every apple,
+  cage and checkpoint at once and reset `Last Checkpoint Index` out from under
+  you, which is a respawn into whatever killed you, forever. A reconnect to the
+  room you are already bound to now takes the slot data and runs the reconcile
+  handshake, and never re-binds. Reconnecting mid-level is safe now.
+
+* **Switching rooms bound before the old level was gone.** `SetScenes` unloads
+  asynchronously, so the level outlives `LoadMainMenu` by several frames and is
+  still listening for save events. The old code rebound on the very next frame,
+  which let the old room's objects write what they were holding into the new
+  room's file. The rebind now waits until no `Apple` component is left in the
+  scene plus two frames, with a five-second deadline so it cannot wedge, and
+  play is blocked for the duration.
+
+* **The breeding cutscene on a first load of a new seed.** `GameManager.LoadGame`
+  picks between the level and the breeding scene by reading `New Horse Owed`, and
+  it reads it *before* it loads the save file. Vanilla never changes files, so the
+  two always agree; here a flag left in memory by another room decided your first
+  load. The `LoadGame` prefix now reloads the save first, at the title screen,
+  where there is no level for the load event to disturb.
+
+* **The queue from the previous seed.** `breedsDelivered` did not exist before
+  last round, so every sidecar written before it reads as zero delivered against
+  a full earned count, and the entire backlog arrives at once. The field is
+  nullable now: absent means that save is square and the count is adopted on
+  first use, zero means a sidecar this build created and genuinely owes you
+  everything. Only new saves start at zero.
+
+* **F1 would not close the panel.** It was drawn whenever a reset notice was up or
+  the session was unbound, whatever the toggle said, so the key did nothing and
+  the "Understood" button was the only way out. The panel is drawn from its own
+  open flag alone now. Closing it counts as having read the notice, and the
+  things that need it open (pressing Play while unbound, a room swap) open it
+  rather than pinning it.
+
+* **Wires could still be cut without the Tooth Sharpener.** Each cage's
+  `wiresEatenEvent` is a `TriggerEnterEvent` on a `Collider` object under the
+  cage's `Powerbox`, and disabling the behaviour was evidently not enough. Two
+  changes: the object is deactivated as well, and `GlueFactoryCage.CageOpened`
+  itself refuses. The second is the one that settles it, since that method is
+  what the scene's UnityEvent actually calls, so nothing can free a horse without
+  going through it. An already-open cage is still let through, because `OnLoaded`
+  replays the event for cages freed in an earlier session.
+
+* **Breedings stop at the goal.** Once the golden apple is taken the queue is
+  retired and the delivered count fast-forwarded, once, with a line in the log, so
+  apples other players find afterwards cannot spam cutscenes and cannot build up a
+  backlog for a later load. The final-race failsafe is unaffected: it runs before
+  the apple is taken and never went through the queue.
+
+* One more found while reading, not reported: a refused `LoadGame` still ran the
+  postfix that marks you as being in a level, because a Harmony postfix runs even
+  when the prefix skipped the original. It now checks whether the load actually
+  happened.
+
+* Both `build/` artifacts are rebuilt. Neither has been installed anywhere.

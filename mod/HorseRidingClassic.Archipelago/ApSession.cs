@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Archipelago.MultiClient.Net;
+using HorseRidingClassic.Source.Apples;
 using HorseRidingClassic.Source.GameState;
+using UnityEngine;
 
 namespace HorseRidingClassic.Archipelago
 {
@@ -18,15 +20,40 @@ namespace HorseRidingClassic.Archipelago
     public static class ApSession
     {
         static Action pendingWork;
+        static int pendingFrames;
+        static int pendingDeadline;
+
+        /// <summary>Frames to wait past the level being gone before rebinding.</summary>
+        const int ResetSettleFrames = 2;
+
+        /// <summary>
+        /// How long the rebind will wait for the level to disappear before doing
+        /// it anyway. Five seconds at 60fps. A room swap that never completes is
+        /// worse than one that completes untidily.
+        /// </summary>
+        const int ResetDeadlineFrames = 300;
 
         /// <summary>
         /// True once the player has been through a successful connect and a save
         /// file has been chosen. Play is blocked until then, because the room is
         /// what picks the file (PLAN.md section 2.7).
         /// </summary>
+        /// <remarks>
+        /// Also false for the few frames of a room swap. During those the old
+        /// level is still being torn down and the new save file has not been
+        /// chosen yet, so everything that reads or writes game state has to hold
+        /// off: sending a check, gating an NPC or handing over a horse in that
+        /// window would all be done against the wrong room.
+        /// </remarks>
         public static bool CanPlay
         {
-            get { return SaveIsolation.IsBound; }
+            get { return SaveIsolation.IsBound && !Resetting; }
+        }
+
+        /// <summary>Whether a room swap is in flight.</summary>
+        public static bool Resetting
+        {
+            get { return pendingWork != null; }
         }
 
         /// <summary>Set while a reset is waiting for the title screen to come up.</summary>
@@ -44,9 +71,21 @@ namespace HorseRidingClassic.Archipelago
             LoginSuccessful login,
             ArchipelagoSession session)
         {
-            if (SaveIsolation.IsBound && !identity.Equals(SaveIsolation.Identity))
+            if (SaveIsolation.IsBound)
             {
-                StartReset(identity, slotName, options);
+                if (!identity.Equals(SaveIsolation.Identity))
+                {
+                    StartReset(identity, slotName, options);
+                    return;
+                }
+
+                // The room we are already in. A reconnect must not re-bind: Bind
+                // reloads the save file, and doing that under a running level
+                // re-applies every apple, cage and checkpoint in it at once,
+                // which sounds exactly like the pile-up of noise and respawns it
+                // is. Take the slot data, then reconcile and nothing else.
+                SaveIsolation.RefreshBinding(slotName, options);
+                Reconcile();
                 return;
             }
 
@@ -78,9 +117,15 @@ namespace HorseRidingClassic.Archipelago
                 }
             }
 
-            // One frame later, so the title screen has actually taken over before
-            // the file underneath it changes.
+            // Not this frame, and not merely the next one either. SetScenes
+            // unloads asynchronously, so the level the player was standing in is
+            // still alive and still listening for save events for some frames
+            // after LoadMainMenu returns. Rebinding while it is there would load
+            // the new room's file into the old room's objects and let them write
+            // whatever they had back out over it.
             pendingWork = () => BindAndReconcile(identity, slotName, options);
+            pendingFrames = ResetSettleFrames;
+            pendingDeadline = ResetDeadlineFrames;
         }
 
         static void BindAndReconcile(ApIdentity identity, string slotName, SlotOptions options)
@@ -192,7 +237,10 @@ namespace HorseRidingClassic.Archipelago
             SaveIsolation.FlushIfDirty();
         }
 
-        /// <summary>Runs work deferred by one frame. Called from ApRuntime.Update.</summary>
+        /// <summary>
+        /// Runs a deferred rebind once the level it was waiting on is gone.
+        /// Called from ApRuntime.Update.
+        /// </summary>
         public static void Pump()
         {
             var work = pendingWork;
@@ -201,8 +249,39 @@ namespace HorseRidingClassic.Archipelago
                 return;
             }
 
+            pendingDeadline--;
+            if (pendingDeadline > 0)
+            {
+                if (LevelStillLoaded())
+                {
+                    // Restart the settle count: the level going away is the event
+                    // being waited on, not the frames themselves.
+                    pendingFrames = ResetSettleFrames;
+                    return;
+                }
+
+                if (pendingFrames-- > 0)
+                {
+                    return;
+                }
+            }
+
             pendingWork = null;
             work();
+        }
+
+        /// <summary>
+        /// Whether any part of a playable level is still in the scene.
+        /// </summary>
+        /// <remarks>
+        /// Apple is the cheapest honest proxy: there are a hundred of them in the
+        /// level and none anywhere else, so finding one means the teardown has
+        /// not finished. Only ever called during the handful of frames a room
+        /// swap takes.
+        /// </remarks>
+        static bool LevelStillLoaded()
+        {
+            return UnityEngine.Object.FindAnyObjectByType<Apple>() != null;
         }
 
         public static void ClearResetNotice()

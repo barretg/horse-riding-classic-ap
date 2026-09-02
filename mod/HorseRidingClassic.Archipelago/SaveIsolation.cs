@@ -21,7 +21,7 @@ namespace HorseRidingClassic.Archipelago
     {
         public const string UnboundDirectoryName = "_unbound";
 
-        static ApSidecar sidecar = new ApSidecar();
+        static ApSidecar sidecar = ApSidecar.CreateFresh();
         static bool dirty;
 
         /// <summary>The bound room, or null before the first successful connect.</summary>
@@ -102,6 +102,15 @@ namespace HorseRidingClassic.Archipelago
         /// <summary>
         /// Points the save system at this identity and loads it.
         /// </summary>
+        /// <remarks>
+        /// Only ever called with the game at the title screen. Reloading the save
+        /// entries is not a quiet operation: SaveEntryManager.Load rewrites every
+        /// entry and then raises Loaded on every listener, which for a live level
+        /// means every apple, cage and checkpoint in it re-applies itself at once.
+        /// Reconnecting to the room that is already bound therefore goes through
+        /// <see cref="RefreshBinding"/> instead, and a genuine room change waits
+        /// for the level to be gone (PLAN.md section 3.4.2).
+        /// </remarks>
         /// <returns>True when the identity changed, which is the reset case.</returns>
         public static bool Bind(ApIdentity identity, string slotName, SlotOptions options)
         {
@@ -143,6 +152,34 @@ namespace HorseRidingClassic.Archipelago
         }
 
         /// <summary>
+        /// Updates what a reconnect to the room we are already bound to can
+        /// safely change, and nothing else.
+        /// </summary>
+        /// <remarks>
+        /// Deliberately touches neither the save file nor the sidecar on disk.
+        /// The in-memory sidecar is the newer of the two whenever a write is
+        /// pending, so re-reading it here would lose whatever had not been
+        /// flushed yet, and reloading the save file underneath a running level is
+        /// what <see cref="Bind"/> explains at length.
+        /// </remarks>
+        public static void RefreshBinding(string slotName, SlotOptions options)
+        {
+            if (!IsBound)
+            {
+                return;
+            }
+
+            sidecar.SlotName = slotName ?? string.Empty;
+            if (options != null)
+            {
+                sidecar.Options = options;
+                ApState.Options = options;
+            }
+
+            MarkDirty();
+        }
+
+        /// <summary>
         /// Drops the binding without deleting anything. The previous directory
         /// stays on disk, so returning to that room later resumes it.
         /// </summary>
@@ -150,7 +187,7 @@ namespace HorseRidingClassic.Archipelago
         {
             Flush();
             Identity = null;
-            sidecar = new ApSidecar();
+            sidecar = ApSidecar.CreateFresh();
             ApState.Options = sidecar.Options;
             ApState.LoadCompletedQuests(null);
         }
@@ -209,14 +246,14 @@ namespace HorseRidingClassic.Archipelago
             var path = SidecarPath;
             if (!File.Exists(path))
             {
-                sidecar = new ApSidecar();
+                sidecar = ApSidecar.CreateFresh();
                 return;
             }
 
             try
             {
                 var loaded = JsonConvert.DeserializeObject<ApSidecar>(File.ReadAllText(path));
-                sidecar = loaded ?? new ApSidecar();
+                sidecar = loaded ?? ApSidecar.CreateFresh();
             }
             catch (Exception error)
             {
@@ -224,7 +261,7 @@ namespace HorseRidingClassic.Archipelago
                 // rebuilt from the .ride file below and resent on connect
                 // (PLAN.md section 3.4.5).
                 LogError("sidecar at \"" + path + "\" is unreadable, rebuilding: " + error.Message);
-                sidecar = new ApSidecar();
+                sidecar = ApSidecar.CreateFresh();
             }
 
             if (sidecar.CheckedLocations == null)

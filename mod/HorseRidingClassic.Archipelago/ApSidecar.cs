@@ -55,9 +55,17 @@ namespace HorseRidingClassic.Archipelago
         /// over. The difference is the queue, so apples that arrived while the
         /// game was shut, in a menu, or disconnected are still owed on the next
         /// load instead of being silently forgotten.
+        /// <para>
+        /// Null means a save written before the queue existed, which is not the
+        /// same as zero: those runs handed their horses out under the old
+        /// one-per-sync rule and kept no count, so reading them as zero delivers
+        /// the entire backlog at once on the first load after an update.
+        /// <see cref="CreateFresh"/> is what a genuinely new save comes from, and
+        /// it starts at zero.
+        /// </para>
         /// </remarks>
         [JsonProperty("breedsDelivered")]
-        public int BreedsDelivered;
+        public int? BreedsDelivered;
 
         /// <summary>
         /// Deaths since the last DeathLink was sent. Compared against
@@ -66,6 +74,12 @@ namespace HorseRidingClassic.Archipelago
         /// </summary>
         [JsonProperty("deathsSinceLastSend")]
         public int DeathsSinceLastSend;
+
+        /// <summary>A sidecar for a save that has never had one, counters at zero.</summary>
+        public static ApSidecar CreateFresh()
+        {
+            return new ApSidecar { BreedsDelivered = 0 };
+        }
 
         [JsonIgnore]
         public bool HasAnyChecks

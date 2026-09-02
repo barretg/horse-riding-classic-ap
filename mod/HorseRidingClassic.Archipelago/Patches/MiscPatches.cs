@@ -61,12 +61,17 @@ namespace HorseRidingClassic.Archipelago.Patches
         /// before the first successful connect the mod genuinely does not know
         /// which file to load (PLAN.md section 2.7).
         /// </remarks>
+        /// <summary>Whether the last LoadGame was allowed through to the game.</summary>
+        static bool loadGameAllowed;
+
         [HarmonyPrefix]
         [HarmonyPatch("LoadGame")]
         public static bool LoadGamePrefix()
         {
-            if (ApSession.CanPlay)
+            loadGameAllowed = ApSession.CanPlay;
+            if (loadGameAllowed)
             {
+                RefreshSaveBeforeBranching();
                 return true;
             }
 
@@ -74,10 +79,51 @@ namespace HorseRidingClassic.Archipelago.Patches
             return false;
         }
 
+        /// <summary>
+        /// Reloads the save file before vanilla decides which scene to open.
+        /// </summary>
+        /// <remarks>
+        /// LoadGame picks between the level and the breeding scene by reading
+        /// New Horse Owed, and it reads it before it loads the file, so the
+        /// branch is taken on whatever the last run left in memory. In vanilla
+        /// that is always the same file and the two agree. Here the file can have
+        /// changed underneath, and a flag left over from another room is what
+        /// puts a breeding cutscene in front of somebody loading a new seed for
+        /// the first time. Reloading first costs a file read at the title screen,
+        /// where there is no level for the Loaded event to disturb.
+        /// </remarks>
+        static void RefreshSaveBeforeBranching()
+        {
+            if (ApSession.InGame)
+            {
+                return;
+            }
+
+            var manager = GameRefs.SaveEntryManager;
+            if (manager != null)
+            {
+                manager.Load();
+            }
+        }
+
+        /// <summary>
+        /// Marks the player as being in a level rather than on the title screen.
+        /// </summary>
+        /// <remarks>
+        /// A postfix still runs when the prefix skipped the original, so this has
+        /// to ask whether the load actually happened. Saying "in game" for a load
+        /// that was refused would let the breeding queue and everything else that
+        /// waits on it run against the title screen.
+        /// </remarks>
         [HarmonyPostfix]
         [HarmonyPatch("LoadGame")]
         public static void LoadGamePostfix()
         {
+            if (!loadGameAllowed)
+            {
+                return;
+            }
+
             ApSession.InGame = true;
         }
 

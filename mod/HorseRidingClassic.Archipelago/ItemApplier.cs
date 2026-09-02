@@ -22,6 +22,9 @@ namespace HorseRidingClassic.Archipelago
         /// <summary>Whether the queue is currently held up by a paused clock.</summary>
         static bool deferredForPause;
 
+        /// <summary>Whether the "no more breedings after the goal" line has been said.</summary>
+        static bool breedingRetired;
+
         public static int AppliedCount
         {
             get { return appliedCount; }
@@ -34,6 +37,7 @@ namespace HorseRidingClassic.Archipelago
         public static void RebuildFromServer()
         {
             appliedCount = 0;
+            breedingRetired = false;
             ApState.ClearReceived();
             SyncFromSession(silent: true);
         }
@@ -138,8 +142,43 @@ namespace HorseRidingClassic.Archipelago
 
             var sidecar = SaveIsolation.Sidecar;
             var earned = BreedsEarned();
-            if (sidecar.BreedsDelivered >= earned)
+
+            if (!sidecar.BreedsDelivered.HasValue)
             {
+                // A save from before the queue existed. It handed its horses out
+                // under the old one-per-sync rule and kept no count, so the only
+                // safe reading of it is "square". Counting it as zero instead is
+                // what dumps a whole run's worth of cutscenes on someone the
+                // first time they load an older save.
+                sidecar.BreedsDelivered = earned;
+                SaveIsolation.Flush();
+                return;
+            }
+
+            var delivered = sidecar.BreedsDelivered.Value;
+            if (delivered >= earned)
+            {
+                deferredForPause = false;
+                return;
+            }
+
+            if (sidecar.GoldenAppleTaken)
+            {
+                // The run is over. Apples keep arriving afterwards, because other
+                // players keep finding them, and a horse per ten of those is a
+                // cutscene every few seconds for someone who is only still here
+                // to sweep the remaining checks. Write the queue off rather than
+                // letting it build, so this cannot come back later either.
+                if (!breedingRetired)
+                {
+                    breedingRetired = true;
+                    ArchipelagoClient.Log(
+                        "the golden apple is collected, so breedings are no longer "
+                        + "handed out");
+                }
+
+                sidecar.BreedsDelivered = earned;
+                SaveIsolation.Flush();
                 deferredForPause = false;
                 return;
             }
@@ -147,9 +186,8 @@ namespace HorseRidingClassic.Archipelago
             var newHorseOwed = GameRefs.NewHorseOwed;
             if (newHorseOwed == null || newHorseOwed.Value)
             {
-                // Either no apple has loaded to lend us the reference yet, or a
-                // breeding is already owed and possibly on screen. Both are
-                // "come back next frame".
+                // Either the flag has not resolved yet, or a breeding is already
+                // owed and possibly on screen. Both are "come back next frame".
                 return;
             }
 
@@ -179,7 +217,7 @@ namespace HorseRidingClassic.Archipelago
             // and quietly lost.
             if (StartBreeding())
             {
-                sidecar.BreedsDelivered++;
+                sidecar.BreedsDelivered = delivered + 1;
                 SaveIsolation.Flush();
             }
         }

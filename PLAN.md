@@ -457,6 +457,15 @@ Tooth Sharpener is a single progression item. Until it is received, the wire-che
 trigger on every cage is inert, so **no cage can be opened at all**. Once received, all 19
 become openable.
 
+Gated in two places, because the first attempt did not hold in testing. Each cage's
+`wiresEatenEvent` is a `TriggerEnterEvent` on a `Collider` object under the cage's
+`Powerbox`, and disabling the behaviour was not enough on its own; the object is switched
+off as well. The gate that decides, though, is a prefix on `GlueFactoryCage.CageOpened`,
+because that is the method the scene's `UnityEvent` actually calls. Nothing can free a
+horse without going through it, whatever happens to the trigger. The prefix lets an
+already-open cage through untouched, since `OnLoaded` replays the event for cages freed in
+an earlier session and vanilla no-ops on those anyway.
+
 Note the consequence for `include_horses == true`: the Tooth Sharpener becomes a hard goal
 requirement, since the martyr will not appear until every cage is open.
 
@@ -771,6 +780,15 @@ alternative but adds a dependency for little gain at this scale.
    added on top of the apple maths and are not subject to that cap, since they are
    horses in their own right rather than a count of apples.
 
+   **The queue retires at the goal.** Once the golden apple is taken the run is
+   over, but apples keep arriving, because the other players keep finding them. A
+   horse per ten of those is a cutscene every few seconds for somebody who is only
+   still in the world to sweep the remaining checks. `BreedsDelivered` is
+   fast-forwarded to the earned count instead, once, with a line in the log, so
+   the backlog cannot build up and cannot come back on a later load either. The
+   final-race failsafe (§2.12) is unaffected: it runs before the apple is taken and
+   does not go through the queue at all.
+
    **Never start one while the clock is stopped.** `PauseMenu.SetPaused` sets
    `Time.timeScale` to zero, and `HorseBreedingMenu` drives its entire entrance
    through coroutines that wait on scaled time, so a cutscene started from a
@@ -938,9 +956,18 @@ a `SaveEntry`):
   "checkedLocations":[ 100004, 100019 ], // AP location ids the mod believes are checked
   "unsentLocations": [ 100031 ],         // checked offline, not yet acknowledged
   "questCompleted":  [ "WizardAppleGroup", ... ],   // §2.6
-  "goldenAppleTaken": false
+  "goldenAppleTaken": false,
+  "breedsDelivered": 4,                  // §3.2, absent in files older than the queue
+  "deathsSinceLastSend": 0               // §2.8
 }
 ```
+
+`breedsDelivered` is nullable, and the distinction earns its keep. Absent means a sidecar
+written before the breeding queue existed: that run handed its horses out under the old
+one-per-sync rule and kept no count, so the only safe reading of it is "square", and the
+mod adopts the earned count on first use. Zero means a sidecar this build created, which
+genuinely is owed everything the room has sent. Reading absent as zero delivered a whole
+run's worth of cutscenes at once, which is exactly what testing found.
 
 `checkedLocations` is the mod's own record and is what §3.4.3 reconciles. It is *derived
 from* `CollectedApples` and `HorseCageDatas`, never their source; those two vanilla
@@ -964,12 +991,34 @@ state: Unbound -> Bound(identity) -> [Bound(identity), disconnected] -> ...
 - **Connect succeeds.** Compute `identity`. If unbound, bind: point `FilePath` at that
   identity's directory, create it if new, call `SaveEntryManager.Load()`, then run the
   reconcile handshake (§3.4.3) before releasing the player into the world.
+- **Connect succeeds with the identity already bound.** A reconnect, and the common case.
+  Take the slot data, run the reconcile handshake, and **do not re-bind**. `Bind` calls
+  `SaveEntryManager.Load()`, which rewrites every save entry and then raises `Loaded` on
+  every listener. Under a running level that is every apple, cage and checkpoint in it
+  re-applying itself at once, with `Last Checkpoint Index` reset out from under the
+  player. Observed in testing as an inescapable death loop with the audio piling up on
+  itself. The in-memory sidecar is left alone too, because it is the newer of the two
+  whenever a write is pending.
 - **Connect succeeds with a *different* identity while already bound.** This is the reset
   case. It is **not** applied in place: swapping the save file underneath a loaded scene
   would leave scene objects holding stale `SaveEntry` references. Instead: refuse the swap
   mid-level, show "Connected to a different seed/slot, returning to the main menu", tear
   down to the title screen, then bind and load as above. If the player is already on the
   title screen, do it immediately and silently.
+- **The reset waits for the level to actually be gone.** `SceneManager.SetScenes` unloads
+  asynchronously, so the level the player was standing in outlives the `LoadMainMenu` call
+  by some frames and is still listening for save events. Binding into that window loads
+  the new room's file into the old room's objects and lets them write what they were
+  holding back out over it. The rebind therefore waits until no `Apple` component is left
+  in the scene, plus two frames, with a five-second deadline so a swap can never wedge.
+  `CanPlay` is false throughout, which holds off checks, NPC gating and the breeding
+  queue.
+- **`New Horse Owed` is re-read before `LoadGame` branches on it.** `GameManager.LoadGame`
+  chooses between the level and the breeding scene from that flag and reads it *before* it
+  loads the file. In vanilla the file never changes, so the two always agree. Here a flag
+  left in memory by another room put a breeding cutscene in front of a player loading a
+  new seed for the first time. The `LoadGame` prefix reloads the save first, at the title
+  screen, where there is no level for the `Loaded` event to disturb.
 - **Reset destroys nothing.** The previous identity's directory is left on disk. Returning
   to that room later re-binds to it and resumes. "Reset" means *this run starts fresh*,
   not *your other run is gone*.
@@ -1059,6 +1108,12 @@ needs it can find it.
 - **The reset is explained, not just performed.** When connecting to a different
   seed/slot forces a return to the menu (§3.4.2), say so plainly, name both rooms, and
   state that the previous run's save is kept.
+- **Nothing holds the panel open against the player.** The panel is drawn from its own
+  open flag and nothing else, so the toggle key always closes it. An earlier revision drew
+  it whenever a reset notice was up or the session was unbound, which meant F1 did nothing
+  and one particular button was the only way out. Closing the panel counts as having read
+  the notice; the things that need the panel open (an unbound session pressing Play, a
+  reset) open it rather than pinning it.
 
 ---
 
@@ -1628,6 +1683,13 @@ game folder or an Archipelago `custom_worlds/` is a deliberate step the user tak
 | Pool size vs. goal requirement | n/a | Resolved by making the cages unconditional locations (§2.5) |
 | `Apple #005` (id 85) stranded by reloading after Doctor Evil, since `RunningBuildingSequence.phase` is not a save entry (§1.9) | ~~Unknown~~ **Confirmed in the scene data** | `PhaseValueChange` has exactly one call site in the whole game, so nothing re-advances the phase. The mod replays it from `Doctor Evil Save` on every refresh (§3.2) |
 | DeathLink loop between two clients | Low | Incoming deaths are applied behind a flag that refuses to send, they never touch the amnesty counter, and the client library drops the echo of the last death sent (§2.8) |
+| Reconnecting to the bound room reloads the save file under the live level | ~~Not considered~~ **Observed** | Hit in testing as an infinite death loop with the audio stacking up. A reconnect to the same identity now reconciles only, and never re-binds (§3.4.2) |
+| A room swap binds before the old level has finished unloading, so the old scene writes its state into the new room's file | ~~Not considered~~ **Observed** | The rebind waits for the level to be gone, and `CanPlay` is false meanwhile (§3.4.2) |
+| `LoadGame` opens the breeding scene from a `New Horse Owed` left in memory by another room | ~~Not considered~~ **Observed** | The save is reloaded at the title screen before vanilla reads the flag (§3.4.2) |
+| A sidecar written before the breeding queue existed reads as zero delivered and dumps the whole backlog at once | ~~Not considered~~ **Observed** | `breedsDelivered` is nullable now: absent means square, and only a sidecar this build created starts at zero (§3.4.1) |
+| Disabling the wire trigger is not enough to stop a cage being opened | ~~Assumed sufficient~~ **Observed** | Wires could still be cut with no Tooth Sharpener. The trigger's object is deactivated as well, and `CageOpened` itself refuses, which is the method the scene event actually calls (§2.5) |
+| Breeding cutscenes keep firing after the goal, as other players release apples | ~~Not considered~~ **Observed** | The queue is retired once the golden apple is taken, and the counter fast-forwarded so it cannot come back (§3.2) |
+| A notice the player cannot dismiss holds the connect panel open | ~~Not considered~~ **Observed** | The panel is drawn from `panelOpen` alone; the panel key closes it, and closing counts as having read the notice (§3.5) |
 | A game update renames a patched method or private field | Low | `PatchSanity.Verify` lists everything that moved and skips patching rather than half-patching |
 
 ---

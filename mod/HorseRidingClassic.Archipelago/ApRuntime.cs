@@ -16,6 +16,9 @@ namespace HorseRidingClassic.Archipelago
 
         bool panelOpen;
 
+        /// <summary>Whether the current reset notice has already opened the panel.</summary>
+        bool noticeSeen;
+
         public static ApRuntime Instance
         {
             get { return instance; }
@@ -76,6 +79,39 @@ namespace HorseRidingClassic.Archipelago
             {
                 panelOpen = !panelOpen;
             }
+
+            UpdateNotice();
+        }
+
+        /// <summary>
+        /// Opens the panel once for a new reset notice, and treats closing the
+        /// panel as having read it.
+        /// </summary>
+        /// <remarks>
+        /// The panel used to be drawn whenever a notice was up, whatever
+        /// panelOpen said, which meant the key that opens it could not close it
+        /// and the only way out was one specific button. A window the player
+        /// cannot dismiss is worse than a notice they miss, so the key wins now.
+        /// </remarks>
+        void UpdateNotice()
+        {
+            if (ApSession.ResetNotice == null)
+            {
+                noticeSeen = false;
+                return;
+            }
+
+            if (!noticeSeen)
+            {
+                noticeSeen = true;
+                panelOpen = true;
+                return;
+            }
+
+            if (!panelOpen)
+            {
+                ApSession.ClearResetNotice();
+            }
         }
 
         void OnGUI()
@@ -85,7 +121,7 @@ namespace HorseRidingClassic.Archipelago
                 HudOverlay.Draw();
             }
 
-            if (panelOpen || !SaveIsolation.IsBound || ApSession.ResetNotice != null)
+            if (panelOpen)
             {
                 ConnectPanel.Draw(ref panelOpen);
             }
