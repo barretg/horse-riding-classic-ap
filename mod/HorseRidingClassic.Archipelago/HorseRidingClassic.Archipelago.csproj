@@ -19,8 +19,9 @@
   <!-- Override on the command line if the game lives elsewhere:
        dotnet build -p:GameDir="C:\Path\To\Horse Riding Classic" -->
   <PropertyGroup>
-    <GameDir Condition="'$(GameDir)' == ''">F:\SteamLibrary\steamapps\common\Horse Riding Classic</GameDir>
-    <ManagedDir>$(GameDir)\Horse Riding Classic_Data\Managed</ManagedDir>
+    <GameDir Condition="'$(GameDir)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">F:\SteamLibrary\steamapps\common\Horse Riding Classic</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">/mnt/win/f/SteamLibrary/steamapps/common/Horse Riding Classic</GameDir>
+    <ManagedDir>$(GameDir)/Horse Riding Classic_Data/Managed</ManagedDir>
   </PropertyGroup>
 
   <ItemGroup>
