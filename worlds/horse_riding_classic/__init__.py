@@ -1,7 +1,8 @@
 """
 Horse Riding Classic (Juice Cube) Archipelago world.
 
-Locations are the 99 ordinary apples plus the 19 glue factory cages. Items are
+Locations are the 99 ordinary apples plus the 19 glue factory cages, and with
+npcsanity the 37 NPCs worth talking to. Items are
 apples, 17 unlocks and the Tooth Sharpener, padded with Breeding Time and
 carrots. Collecting
 an apple in game sends a check instead of granting an apple; the apples that
@@ -27,10 +28,10 @@ from .Items import (
     ITEM_NAME_TO_ID,
     ITEM_TABLE,
     TOOTH_SHARPENER,
-    TOTAL_LOCATIONS,
     apple_count,
     breeding_time_count,
     filler_count,
+    location_count,
 )
 from .Locations import (
     APPLES,
@@ -38,6 +39,7 @@ from .Locations import (
     BASE_ID,
     CAGE_COUNT,
     LOCATION_NAME_TO_ID,
+    NPCS,
     cage_name,
 )
 from .Regions import (
@@ -209,6 +211,10 @@ class HorseRidingClassicWorld(World):
             locations = [a for a in APPLES if a.region in regions]
             unlocks = {a.unlock_item for a in locations if a.unlock_item}
             ceiling = len(locations) - len(unlocks)
+            if self.options.npcsanity:
+                # Their unlock items all gate an apple in the same region, so
+                # every one of those is already paid for above.
+                ceiling += sum(1 for n in NPCS if n.region in regions)
             if CAGE_REGION in regions:
                 ceiling += CAGE_COUNT - 1
             ceiling = min(ceiling, self.apple_items)
@@ -286,6 +292,10 @@ class HorseRidingClassicWorld(World):
             {cage_name(i): BASE_ID + 1000 + i for i in range(CAGE_COUNT)}
         )
 
+        if self.options.npcsanity:
+            for npc in NPCS:
+                regions[npc.region].add_locations({npc.name: npc.code})
+
         for entrance_name, (source, dest, _option) in CONNECTIONS.items():
             regions[source].connect(regions[dest], entrance_name)
 
@@ -309,14 +319,15 @@ class HorseRidingClassicWorld(World):
         # World.random predates the OptionError import this file already guards
         # for, but only just, so fall back the same way.
         rng = getattr(self, "random", None) or self.multiworld.random
-        breeding = breeding_time_count(self.apple_items, rng)
+        locations = location_count(bool(self.options.npcsanity))
+        breeding = breeding_time_count(self.apple_items, locations, rng)
         pool += [self.create_item(BREEDING_TIME) for _ in range(breeding)]
 
-        filler = filler_count(self.apple_items, breeding)
+        filler = filler_count(self.apple_items, locations, breeding)
         pool += [self.create_item(FILLER) for _ in range(filler)]
 
-        assert len(pool) == TOTAL_LOCATIONS, (
-            f"pool is {len(pool)} items for {TOTAL_LOCATIONS} locations"
+        assert len(pool) == locations, (
+            f"pool is {len(pool)} items for {locations} locations"
         )
         self.multiworld.itempool += pool
 
@@ -337,6 +348,7 @@ class HorseRidingClassicWorld(World):
             "farm_access": options.farm_access.value,
             "city_access": options.city_access.value,
             "factory_access": options.factory_access.value,
+            "npcsanity": bool(options.npcsanity),
             "death_link": bool(options.death_link),
             # Sent even when death_link is off, so the mod never has to guess a
             # default, and so turning DeathLink on from the server side later

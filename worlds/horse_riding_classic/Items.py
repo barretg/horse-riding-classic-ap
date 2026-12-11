@@ -1,16 +1,16 @@
 """
 Item definitions for Horse Riding Classic.
 
-The pool is 118 items against 118 locations in every configuration. Only the
-apple/carrot split moves, and it is derived from whatever actually consumes
-apple items in the chosen goal mode (PLAN.md section 4.4).
+The pool is 118 items against 118 locations, or 155 against 155 with npcsanity.
+Beyond that only the apple/carrot split moves, and it is derived from whatever
+actually consumes apple items in the chosen goal mode (PLAN.md section 4.4).
 """
 
 from typing import Dict, List, NamedTuple
 
 from BaseClasses import ItemClassification
 
-from .Locations import APPLES, BASE_ID
+from .Locations import APPLES, BASE_ID, CAGE_COUNT, NPCS
 
 ITEM_BASE_ID = BASE_ID + 2000
 
@@ -102,8 +102,11 @@ ITEM_NAME_GROUPS: Dict[str, set] = {
     "Horses": {BREEDING_TIME},
 }
 
-TOTAL_LOCATIONS = 118
-"""99 apples + 19 cages. Fixed in every configuration (PLAN.md section 4.3)."""
+
+def location_count(npcsanity: bool) -> int:
+    """99 apples + 19 cages, plus one per NPC with npcsanity (PLAN.md section 4.3)."""
+    return len(APPLES) + CAGE_COUNT + (len(NPCS) if npcsanity else 0)
+
 
 NON_APPLE_PROGRESSION = len(ALL_UNLOCKS) + 1
 """The 17 unlocks plus the Tooth Sharpener."""
@@ -142,13 +145,13 @@ BREEDING_TIME_FILLER_SHARE = (5, 20)
 """Inclusive percent range of the remaining carrots to convert, rolled per world."""
 
 
-def raw_filler_count(apples: int) -> int:
+def raw_filler_count(apples: int, locations: int) -> int:
     """Slots left once apples and progression are placed. The Breeding Time
     items and the carrots share this number between them."""
-    return TOTAL_LOCATIONS - apples - NON_APPLE_PROGRESSION
+    return locations - apples - NON_APPLE_PROGRESSION
 
 
-def breeding_time_count(apples: int, random) -> int:
+def breeding_time_count(apples: int, locations: int, random) -> int:
     """How many Breeding Time items belong in the pool.
 
     Horses are the game's speed, and in this randomiser they are earned by
@@ -172,7 +175,7 @@ def breeding_time_count(apples: int, random) -> int:
     seed, and clamped to the carrots actually available so the pool cannot
     overflow its locations.
     """
-    available = raw_filler_count(apples)
+    available = raw_filler_count(apples, locations)
     if available <= 0:
         return 0
 
@@ -185,5 +188,5 @@ def breeding_time_count(apples: int, random) -> int:
     return min(floor + share, available)
 
 
-def filler_count(apples: int, breeding_time: int = 0) -> int:
-    return raw_filler_count(apples) - breeding_time
+def filler_count(apples: int, locations: int, breeding_time: int = 0) -> int:
+    return raw_filler_count(apples, locations) - breeding_time

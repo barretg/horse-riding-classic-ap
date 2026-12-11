@@ -34,6 +34,9 @@ namespace HorseRidingClassic.Archipelago
         public int FarmAccess = 40;
         public int CityAccess = 60;
         public int FactoryAccess = 80;
+        /// <summary>Whether talking to an NPC is a check.</summary>
+        public bool Npcsanity;
+
         public bool DeathLink;
 
         /// <summary>
@@ -49,6 +52,15 @@ namespace HorseRidingClassic.Archipelago
         public bool GoalIsReceived
         {
             get { return GoalCondition == GoalApplesReceived; }
+        }
+
+        public int LocationCount
+        {
+            get
+            {
+                return Data.AppleTable.AppleCount + Data.AppleTable.CageCount
+                    + (Npcsanity ? Data.AppleTable.NpcCount : 0);
+            }
         }
 
         /// <summary>The four area gate thresholds, highest last.</summary>
@@ -96,6 +108,7 @@ namespace HorseRidingClassic.Archipelago
             options.FarmAccess = ReadInt(slotData, "farm_access", options.FarmAccess);
             options.CityAccess = ReadInt(slotData, "city_access", options.CityAccess);
             options.FactoryAccess = ReadInt(slotData, "factory_access", options.FactoryAccess);
+            options.Npcsanity = ReadBool(slotData, "npcsanity", options.Npcsanity);
             options.DeathLink = ReadBool(slotData, "death_link", options.DeathLink);
             options.DeathLinkAmnesty =
                 ReadInt(slotData, "death_link_amnesty", options.DeathLinkAmnesty);

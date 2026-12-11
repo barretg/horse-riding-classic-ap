@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -76,6 +77,35 @@ namespace HorseRidingClassic.Archipelago.Data
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// The npcsanity location for the NPC that owns <paramref name="dialogue"/>.
+        /// False for the NPCs that are deliberately not checks.
+        /// </summary>
+        /// <remarks>
+        /// Only the direct parent is looked at, since that is the NPC in every
+        /// scene. The exact name wins; otherwise Unity's " (n)" copy suffix is
+        /// dropped, which is how all 79 fairies reach the same location.
+        /// </remarks>
+        public static bool TryGetLocation(Transform dialogue, out long location)
+        {
+            location = 0;
+            var owner = dialogue.parent;
+            if (owner == null)
+            {
+                return false;
+            }
+
+            var name = owner.gameObject.name;
+            if (AppleTable.NpcToLocation.TryGetValue(name, out location))
+            {
+                return true;
+            }
+
+            var suffix = name.LastIndexOf(" (", StringComparison.Ordinal);
+            return suffix > 0
+                && AppleTable.NpcToLocation.TryGetValue(name.Substring(0, suffix), out location);
         }
     }
 }

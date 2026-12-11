@@ -415,6 +415,101 @@ namespace HorseRidingClassic.Archipelago.Data
             "Metal Horse Race",
         };
 
+        public const int NpcCount = 37;
+
+        /// <summary>NPC GameObject name to AP location id. Variants of one NPC share an id.</summary>
+        public static readonly Dictionary<string, long> NpcToLocation =
+            new Dictionary<string, long>()
+        {
+            { "HippieHorse", 9943000 },
+            { "FreeHorse", 9943001 },
+            { "TalkingTreeFace", 9943002 },
+            { "BlueEvilFairy", 9943003 },
+            { "RedEvilFairy", 9943003 },
+            { "YellowEvilFairy", 9943003 },
+            { "CaveBear", 9943004 },
+            { "SadCaveBear", 9943004 },
+            { "Wizard", 9943005 },
+            { "BattleWizard", 9943005 },
+            { "DeadWizard", 9943005 },
+            { "MoleMiner", 9943006 },
+            { "Jailor", 9943007 },
+            { "Duel Partner", 9943008 },
+            { "Straw Fisherman", 9943009 },
+            { "Racer", 9943010 },
+            { "CactusGuy", 9943011 },
+            { "Thrill Hunter", 9943012 },
+            { "HorseGPT", 9943013 },
+            { "Trueno", 9943014 },
+            { "Construction Horse", 9943015 },
+            { "Construction Horse (Fired)", 9943015 },
+            { "Doctor Evil", 9943016 },
+            { "Doctor Evil (Grieving)", 9943016 },
+            { "\"Man\" Horse", 9943017 },
+            { "Confused Car", 9943018 },
+            { "Worried Horse", 9943019 },
+            { "Mac Laren", 9943020 },
+            { "Dog", 9943021 },
+            { "StandDog", 9943022 },
+            { "Sacrifice", 9943023 },
+            { "Cultist", 9943024 },
+            { "Cultist (3)", 9943025 },
+            { "Cultist (5)", 9943026 },
+            { "Revolutionaries", 9943027 },
+            { "AlienHorse", 9943028 },
+            { "AlienHorse (1)", 9943029 },
+            { "FakeAlienHorse", 9943030 },
+            { "FakeAlienHorse (1)", 9943031 },
+            { "God", 9943032 },
+            { "Dentist", 9943033 },
+            { "MouthCorn", 9943034 },
+            { "MetalHorse", 9943035 },
+            { "IntroRebel", 9943036 },
+        };
+
+        /// <summary>AP location id to NPC name. Display and logging only.</summary>
+        public static readonly Dictionary<long, string> NpcLocationToDisplayName =
+            new Dictionary<long, string>(NpcCount)
+        {
+            { 9943000, "Nature Lover" },
+            { 9943001, "Gem, The Free Horse" },
+            { 9943002, "Talking Tree" },
+            { 9943003, "a Fairy" },
+            { 9943004, "Cave Bear" },
+            { 9943005, "Appaloosar The Wise" },
+            { 9943006, "Chuck" },
+            { 9943007, "Jailor" },
+            { 9943008, "Horseboy" },
+            { 9943009, "Straw Fisherman" },
+            { 9943010, "Gorge Runner" },
+            { 9943011, "Guy in a Cactus" },
+            { 9943012, "Daredevil" },
+            { 9943013, "HorseGPT" },
+            { 9943014, "Trueno the Racer" },
+            { 9943015, "Crane Controller" },
+            { 9943016, "Doctor Evil" },
+            { 9943017, "Pondering Horse" },
+            { 9943018, "Porch" },
+            { 9943019, "Worried Horse" },
+            { 9943020, "Mac Laren" },
+            { 9943021, "Dog" },
+            { 9943022, "Standing Dog" },
+            { 9943023, "Sacrificial Horse" },
+            { 9943024, "Cultist 1" },
+            { 9943025, "Cultist 2" },
+            { 9943026, "Cultist 3" },
+            { 9943027, "Horse Rebels" },
+            { 9943028, "Alien Horse 1" },
+            { 9943029, "Alien Horse 2" },
+            { 9943030, "Alien Horse 3" },
+            { 9943031, "Alien Horse 4" },
+            { 9943032, "???" },
+            { 9943033, "Dentist" },
+            { 9943034, "Smiling Corn" },
+            { 9943035, "Metal Horse" },
+            { 9943036, "Rebel" },
+        };
+
         public static long CageLocation(int index)
         {
             return CageBaseId + index;

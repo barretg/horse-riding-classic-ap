@@ -353,6 +353,13 @@ namespace HorseRidingClassic.Archipelago
                 return;
             }
 
+            if (AppleTable.NpcLocationToDisplayName.ContainsKey(location))
+            {
+                // Nothing to show in game: the NPC can still be talked to, and
+                // the sidecar already stops the check going out twice.
+                return;
+            }
+
             int saveId;
             if (!AppleTable.LocationToSaveId.TryGetValue(location, out saveId))
             {

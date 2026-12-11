@@ -2,6 +2,9 @@
 
 ## Done, needs play testing
 
+* **npcsanity.** Off by default, 37 locations, one per NPC (PLAN.md section 2.14).
+  Sent from `NPCDialogue.dialogueConfirmed`.
+
 * **Unlock items for the dentist, Doctor Evil, the construction horse and the mole
   miner.** Plus a fifth, `Bear Spray`, for the cave bear in the forest. Five new
   progression items, ids from `ITEM_BASE_ID + 30` so the twelve group unlocks keep

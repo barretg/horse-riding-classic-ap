@@ -69,9 +69,14 @@ overlay and message log rather than by changing what the apple looks like.
 
 ## Locations
 
-118 in every configuration:
+118, or 155 with `npcsanity` on:
 
 - 99 apples, one per apple in the game other than the golden one.
 - 19 glue factory cages.
+- With `npcsanity`, 37 NPCs, each checked by finishing a conversation with them
+  once. NPCs tied to apples still need their unlock item before they will talk.
+  All the fairies in the forest are one check, and the first rebel you meet is
+  the only one in the glue factory. The Berg Bear and the Overseeing Horse are
+  not checks.
 
 The golden apple is the goal rather than a location.

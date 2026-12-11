@@ -140,6 +140,25 @@ for name in items.NPC_UNLOCKS:
     add(f"            {cs_string(name)},")
 add("        };")
 add("")
+add(f"        public const int NpcCount = {len(locations.NPCS)};")
+add("")
+add("        /// <summary>NPC GameObject name to AP location id. Variants of one NPC share an id.</summary>")
+add("        public static readonly Dictionary<string, long> NpcToLocation =")
+add("            new Dictionary<string, long>()")
+add("        {")
+for npc in locations.NPCS:
+    for game_object in npc.game_objects:
+        add(f"            {{ {cs_string(game_object)}, {npc.code} }},")
+add("        };")
+add("")
+add("        /// <summary>AP location id to NPC name. Display and logging only.</summary>")
+add("        public static readonly Dictionary<long, string> NpcLocationToDisplayName =")
+add("            new Dictionary<long, string>(NpcCount)")
+add("        {")
+for npc in locations.NPCS:
+    add(f"            {{ {npc.code}, {cs_string(npc.display_name)} }},")
+add("        };")
+add("")
 add("        public static long CageLocation(int index)")
 add("        {")
 add("            return CageBaseId + index;")
@@ -160,4 +179,5 @@ with open(OUT, "w", encoding="utf-8", newline="\r\n") as handle:
 
 print(f"wrote {OUT}")
 print(f"  {len(locations.APPLES)} apples, {locations.CAGE_COUNT} cages, "
+      f"{len(locations.NPCS)} NPCs, "
       f"{len(items.ITEM_TABLE)} items")

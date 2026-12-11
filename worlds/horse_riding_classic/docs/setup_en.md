@@ -61,6 +61,7 @@ page. The settings worth knowing:
 | `farm_access` | 40 | |
 | `city_access` | 60 | |
 | `factory_access` | 80 | |
+| `npcsanity` | false | Talking to an NPC is a check. Adds 37 locations. |
 
 The access thresholds count apples **received from the multiworld**, not apples
 you collect.

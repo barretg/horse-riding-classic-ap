@@ -88,6 +88,18 @@ class FactoryAccess(Range):
     default = 80
 
 
+class Npcsanity(Toggle):
+    """Talking to an NPC for the first time is a check.
+
+    Adds 37 locations. NPCs tied to apples still need their unlock item before
+    they will talk. The fairies in the forest share one check, and only the first
+    NPC you meet in the Glue Factory counts.
+    """
+
+    display_name = "NPCsanity"
+    default = False
+
+
 class DeathLinkAmnesty(Range):
     """How many of your own deaths pass before one is broadcast.
 
@@ -115,5 +127,6 @@ class HorseRidingClassicOptions(PerGameCommonOptions):
     farm_access: FarmAccess
     city_access: CityAccess
     factory_access: FactoryAccess
+    npcsanity: Npcsanity
     death_link: DeathLink
     death_link_amnesty: DeathLinkAmnesty

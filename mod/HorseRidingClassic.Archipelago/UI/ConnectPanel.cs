@@ -126,7 +126,8 @@ namespace HorseRidingClassic.Archipelago
             {
                 GUILayout.Label("Save: " + SaveIsolation.CurrentDirectory);
                 GUILayout.Label(
-                    "Checked " + SaveIsolation.Sidecar.CheckedLocations.Count + " of 118, "
+                    "Checked " + SaveIsolation.Sidecar.CheckedLocations.Count
+                    + " of " + ApState.Options.LocationCount + ", "
                     + LocationSender.PendingCount + " waiting to send");
             }
             else

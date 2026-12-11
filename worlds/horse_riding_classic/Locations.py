@@ -9,7 +9,7 @@ Save id 41 does not exist in the scene. Save id 999 is the golden apple, which i
 the goal event rather than a location, so it is deliberately absent here.
 """
 
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 BASE_ID = 9_940_000
 """Start of this world's reserved id block. Must be registered in the
@@ -162,7 +162,89 @@ CAGE_LOCATIONS: Dict[str, int] = {
     cage_name(i): CAGE_BASE_ID + i for i in range(CAGE_COUNT)
 }
 
-LOCATION_NAME_TO_ID: Dict[str, int] = {**APPLE_LOCATIONS, **CAGE_LOCATIONS}
+NPC_BASE_ID = BASE_ID + 3000
+
+
+class NpcData(NamedTuple):
+    index: int
+    """Offset from ``NPC_BASE_ID``. Never renumber one that has shipped."""
+    region: str
+    display_name: str
+    game_objects: Tuple[str, ...]
+    """Every GameObject that is this NPC, as the parent of its NPCDialogue.
+
+    Several NPCs are replaced by another object once their quest moves on, and
+    all of those share the one check, so it cannot be lost with the original.
+    The mod ignores a trailing `` (n)`` when there is no exact match, which is
+    what folds the fairies together.
+    """
+    unlock_item: Optional[str] = None
+
+    @property
+    def name(self) -> str:
+        return f"{self.region} - Talk to {self.display_name}"
+
+    @property
+    def code(self) -> int:
+        return NPC_BASE_ID + self.index
+
+
+NPCS: List[NpcData] = [
+    NpcData(0, "Intro", "Nature Lover", ("HippieHorse",)),
+    NpcData(1, "Forest", "Gem, The Free Horse", ("FreeHorse",), "Free Horse"),
+    NpcData(2, "Forest", "Talking Tree", ("TalkingTreeFace",)),
+    NpcData(3, "Forest", "a Fairy",
+            ("BlueEvilFairy", "RedEvilFairy", "YellowEvilFairy")),
+    NpcData(4, "Forest", "Cave Bear", ("CaveBear", "SadCaveBear"), "Bear Spray"),
+    NpcData(5, "Forest", "Appaloosar The Wise",
+            ("Wizard", "BattleWizard", "DeadWizard"), "Wizard"),
+    NpcData(6, "Western", "Chuck", ("MoleMiner",), "Mole Miner"),
+    NpcData(7, "Western", "Jailor", ("Jailor",), "Jailor"),
+    NpcData(8, "Western", "Horseboy", ("Duel Partner",), "Horseboy"),
+    NpcData(9, "Western", "Straw Fisherman", ("Straw Fisherman",)),
+    NpcData(10, "Western", "Gorge Runner", ("Racer",), "Gorge Race"),
+    NpcData(11, "Western", "Guy in a Cactus", ("CactusGuy",)),
+    NpcData(12, "Western", "Daredevil", ("Thrill Hunter",), "Dare Devil"),
+    NpcData(13, "City", "HorseGPT", ("HorseGPT",)),
+    NpcData(14, "City", "Trueno the Racer", ("Trueno",), "City Race"),
+    NpcData(15, "City", "Crane Controller",
+            ("Construction Horse", "Construction Horse (Fired)"),
+            "Construction Horse"),
+    NpcData(16, "City", "Doctor Evil",
+            ("Doctor Evil", "Doctor Evil (Grieving)"), "Doctor Evil"),
+    NpcData(17, "City", "Pondering Horse", ('"Man" Horse',)),
+    NpcData(18, "City", "Porch", ("Confused Car",)),
+    NpcData(19, "City", "Worried Horse", ("Worried Horse",)),
+    NpcData(20, "City", "Mac Laren", ("Mac Laren",)),
+    NpcData(21, "Farm", "Dog", ("Dog",)),
+    NpcData(22, "Farm", "Standing Dog", ("StandDog",)),
+    NpcData(23, "Farm", "Sacrificial Horse", ("Sacrifice",), "Sacrifice"),
+    NpcData(24, "Farm", "Cultist 1", ("Cultist",)),
+    NpcData(25, "Farm", "Cultist 2", ("Cultist (3)",)),
+    NpcData(26, "Farm", "Cultist 3", ("Cultist (5)",)),
+    NpcData(27, "Farm", "Horse Rebels", ("Revolutionaries",)),
+    NpcData(28, "Farm", "Alien Horse 1", ("AlienHorse",)),
+    NpcData(29, "Farm", "Alien Horse 2", ("AlienHorse (1)",)),
+    NpcData(30, "Farm", "Alien Horse 3", ("FakeAlienHorse",)),
+    NpcData(31, "Farm", "Alien Horse 4", ("FakeAlienHorse (1)",)),
+    NpcData(32, "Farm", "???", ("God",), "???"),
+    NpcData(33, "Farm", "Dentist", ("Dentist",), "Dentist"),
+    NpcData(34, "Farm", "Smiling Corn", ("MouthCorn",)),
+    NpcData(35, "Farm", "Metal Horse", ("MetalHorse",), "Metal Horse Race"),
+    NpcData(36, "Glue Factory", "Rebel", ("IntroRebel",)),
+]
+"""Locations only when ``npcsanity`` is on.
+
+Left out on purpose: the Berg Bear and the Overseeing Horse, which are too far
+out of the way, and the rebel martyr and Colonel Neighs, because the factory
+only counts the first NPC you meet there.
+"""
+
+NPC_LOCATIONS: Dict[str, int] = {n.name: n.code for n in NPCS}
+
+LOCATION_NAME_TO_ID: Dict[str, int] = {
+    **APPLE_LOCATIONS, **CAGE_LOCATIONS, **NPC_LOCATIONS
+}
 
 APPLES_BY_REGION: Dict[str, List[AppleData]] = {}
 for _apple in APPLES:

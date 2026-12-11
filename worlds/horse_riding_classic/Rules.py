@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from worlds.generic.Rules import set_rule
 
 from .Items import APPLE, TOOTH_SHARPENER
-from .Locations import APPLES, CAGE_COUNT, cage_name
+from .Locations import APPLES, CAGE_COUNT, NPCS, cage_name
 from .Regions import CONNECTIONS
 
 if TYPE_CHECKING:
@@ -30,13 +30,14 @@ def set_rules(world: "HorseRidingClassicWorld") -> None:
             lambda state, t=threshold: state.has(APPLE, player, t),
         )
 
-    # NPC-gated apples need their unlock item on top of their region's access.
-    for apple in APPLES:
-        if apple.unlock_item is None:
+    # NPC-gated apples, and the NPCs themselves, need their unlock item on top of
+    # their region's access.
+    for location in [*APPLES, *(NPCS if options.npcsanity else ())]:
+        if location.unlock_item is None:
             continue
         set_rule(
-            world.get_location(apple.name),
-            lambda state, item=apple.unlock_item: state.has(item, player),
+            world.get_location(location.name),
+            lambda state, item=location.unlock_item: state.has(item, player),
         )
 
     # Every cage is inside the Glue Factory; chewing the wires needs the sharpener.

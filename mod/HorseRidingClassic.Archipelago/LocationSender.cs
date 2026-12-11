@@ -46,6 +46,11 @@ namespace HorseRidingClassic.Archipelago
             Queue(AppleTable.CageLocation(index), "Glue Factory Cage " + (index + 1));
         }
 
+        public static void SendNpc(long location)
+        {
+            Queue(location, "talking to " + AppleTable.NpcLocationToDisplayName[location]);
+        }
+
         static void Queue(long location, string description)
         {
             if (!SaveIsolation.RecordCheck(location))

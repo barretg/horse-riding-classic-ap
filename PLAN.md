@@ -760,6 +760,28 @@ per-frame assertion would fight the explosion as it happens.
 ---
 
 
+### 2.14 npcsanity
+
+Off by default. When on, finishing a conversation with an NPC for the first time
+is a check, for 37 extra locations. The table is `NPCS` in `Locations.py`, built
+from `tools/dump_npcs.py`, and `gen_apple_table.py` carries it to the mod.
+
+- **One check per NPC, not per dialogue.** Variants that replace an NPC after its
+  quest (`DeadWizard`, `Construction Horse (Fired)`, `Doctor Evil (Grieving)`,
+  `SadCaveBear`) share the original's check. The 79 fairies say the same thing and
+  share one too.
+- **Left out:** the Berg Bear and the Overseeing Horse, which are too far out of
+  the way, and every glue factory NPC after the `IntroRebel`.
+- **Logic** is the NPC's region, plus its unlock item where §2.10 locks it.
+- **Sent from `dialogueConfirmed`**, not `OnTriggerEnter`. The trigger only says
+  something touched the NPC. The event is the one that spends a one-shot NPC, so
+  the check goes out at the moment it would otherwise be lost.
+
+The pool grows with the locations. Carrots and `Breeding Time` fill the gap by the
+same formula (§4.4), so the progression in the pool does not change.
+
+---
+
 ## 3. Game-side mod (BepInEx plugin)
 
 ### 3.1 Project shape
@@ -1275,7 +1297,9 @@ are locations either way (§2.5).
   present** in every configuration.
 - The golden apple (id 999) is the **goal event**, not a location.
 
-**Total: 118 locations, always.** A fixed location count regardless of options is a
+- **37 NPC locations**, only with `npcsanity` (§2.14).
+
+**Total: 118 locations, or 155 with `npcsanity`.** Otherwise a fixed location count regardless of options is a
 genuine simplification: `AppleTable` and the APWorld's location list stop being
 option-dependent, and there is one shape to test rather than four.
 
@@ -1304,7 +1328,7 @@ if goal_condition == apples_received:
 else:                                             # apples_collected
     apple_items = max_access                      # == min(requirement, max_access) under Rule 1
 
-filler_items = 118 - apple_items - 17 - 1
+filler_items = locations - apple_items - 17 - 1   # locations: 118, or 155 with npcsanity
 ```
 
 In collect mode this is exactly `min(apple_goal_requirement, max_access)`, which is the
