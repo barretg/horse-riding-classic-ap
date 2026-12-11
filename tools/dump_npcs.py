@@ -1,9 +1,10 @@
 """Dump every NPCDialogue in the game to JSON, for building the npcsanity table.
 
 Release builds strip MonoBehaviour typetrees, so the dialogue's own fields are
-not parsed by name (PLAN.md Appendix C). Instead every string and every object
-reference in the raw data is listed in file order. That is enough to see what an
-NPC says, which events it fires, and which variant replaces it afterwards.
+not parsed by name (PLAN.md Appendix C). What an NPC says is in a separate asset
+that the component points to: "speaker" is the name shown in game and "lines" are
+its lines and replies in file order. "events" are the UnityEvent calls it makes,
+which show what it does and which variant replaces it afterwards.
 
 Run:  python tools/dump_npcs.py
 Set HRC_DATA to the game's "Horse Riding Classic_Data" folder if it is elsewhere.
@@ -34,6 +35,9 @@ TARGET = "NPCDialogue"
 HEADER = struct.Struct("<iqB3xiq")
 PPTR = struct.Struct("<iq")
 
+# Where NPCDialogue keeps the PPtr to its dialogue asset.
+DIALOGUE_OFFSET = 32
+
 
 def read_string(raw, offset):
     """The aligned, length-prefixed string at offset and its end, or None."""
@@ -55,24 +59,69 @@ def read_string(raw, offset):
     return text, end
 
 
-def scan_fields(raw, offset, objects):
-    """Every string and every reference to a known object, in file order."""
-    strings, refs = [], []
+def read_call(raw, offset):
+    """The UnityEvent persistent call at offset and its end, or None."""
+    if offset + PPTR.size > len(raw):
+        return None
+    target = PPTR.unpack_from(raw, offset)
+    kind = read_string(raw, offset + PPTR.size)
+    method = kind and read_string(raw, kind[1])
+    # m_Mode, then the arguments: PPtr, its type name, int, float, string, bool.
+    if not method or method[1] + 4 + PPTR.size > len(raw):
+        return None
+    mode = struct.unpack_from("<i", raw, method[1])[0]
+    arg_object = PPTR.unpack_from(raw, method[1] + 4)
+    arg_type = read_string(raw, method[1] + 4 + PPTR.size)
+    if not 0 <= mode <= 6 or not arg_type or arg_type[1] + 12 > len(raw):
+        return None
+    number, real = struct.unpack_from("<if", raw, arg_type[1])
+    end = arg_type[1] + 8
+    text = read_string(raw, end)
+    if text:
+        text, end = text
+    else:
+        text, end = "", end + 4
+    if end + 8 > len(raw):
+        return None
+    flag, state = struct.unpack_from("<ii", raw, end)
+    argument = {2: arg_object, 3: number, 4: real, 5: text, 6: bool(flag)}.get(mode)
+    call = {"target": target, "type": kind[0].split(",")[0], "method": method[0],
+            "argument": argument, "enabled": state != 0}
+    return call, end + 8
+
+
+def scan_calls(raw, offset):
+    """Every UnityEvent call in the raw data, in file order."""
+    calls = []
     while offset + 4 <= len(raw):
-        # References first: a fileID of 0 can never start a string.
-        if offset + PPTR.size <= len(raw):
-            file_id, path_id = PPTR.unpack_from(raw, offset)
-            if file_id == 0 and path_id in objects:
-                refs.append(path_id)
-                offset += PPTR.size
-                continue
+        found = read_call(raw, offset)
+        if found:
+            calls.append(found[0])
+            offset = found[1]
+        else:
+            offset += 4
+    return calls
+
+
+def scan_strings(raw, offset):
+    """Every string in the raw data, in file order."""
+    strings = []
+    while offset + 4 <= len(raw):
         found = read_string(raw, offset)
         if found:
             strings.append(found[0])
             offset = found[1]
-            continue
-        offset += 4
-    return strings, refs
+        else:
+            offset += 4
+    return strings
+
+
+def read_dialogue(raw):
+    """A dialogue asset's name, its speaker's name and its lines."""
+    name, offset = read_string(raw, HEADER.size)
+    # Some speakers have no name, which read_string does not accept.
+    speaker, offset = read_string(raw, offset) or ("", offset + 4)
+    return name, speaker, scan_strings(raw, offset)
 
 
 def rotate(q, v):
@@ -89,11 +138,12 @@ def rotate(q, v):
 class Scene:
     """One level file: hierarchy paths, active state and world positions."""
 
-    def __init__(self, path, scripts):
-        assets = UnityPy.load(path).assets[0]
+    def __init__(self, path, scripts, load):
+        assets = load(path)
         self.objects = assets.objects
         self._externals = assets.externals
         self._scripts = scripts
+        self._load = load
         self._game_objects = {}
         self._transforms = {}
         self._transform_of = {}
@@ -140,9 +190,29 @@ class Scene:
             point = (x + p.x, y + p.y, z + p.z)
         return [round(c, 1) for c in point]
 
-    def describe(self, path_id):
-        """A referenced object as "Type path", or "Script path" for components."""
-        obj = self.objects[path_id]
+    def resolve(self, pointer):
+        """The object a (file id, path id) pair points to, or None."""
+        file_id, path_id = pointer
+        if file_id == 0:
+            return self.objects.get(path_id)
+        if not 0 < file_id <= len(self._externals):
+            return None
+        path = os.path.join(DATA, os.path.basename(self._externals[file_id - 1].path))
+        return self._load(path).objects.get(path_id) if os.path.isfile(path) else None
+
+    def describe(self, pointer):
+        """The target as "Type path", "Script path" or "asset name", or None."""
+        obj = self.resolve(pointer)
+        if obj is None:
+            return None
+        if pointer[0] != 0:
+            # An asset, not a scene object. A ScriptableObject has no readable
+            # fields, but its name is the first string after the header.
+            if obj.type.name == "MonoBehaviour":
+                name = read_string(obj.get_raw_data(), HEADER.size)
+                return f"asset {name[0] if name else pointer[1]}"
+            return f"{obj.type.name} {getattr(obj.read(), 'm_Name', '')}"
+        path_id = pointer[1]
         kind = obj.type.name
         if path_id in self._game_objects:
             return f"GameObject {self.path(path_id)}"
@@ -172,8 +242,20 @@ def script_loader():
     return load
 
 
-def dump_scene(name, scripts):
-    scene = Scene(os.path.join(DATA, name), scripts)
+def asset_loader():
+    """Assets file by path, loaded once."""
+    cache = {}
+
+    def load(path):
+        if path not in cache:
+            cache[path] = UnityPy.load(path).assets[0]
+        return cache[path]
+
+    return load
+
+
+def dump_scene(name, scripts, load):
+    scene = Scene(os.path.join(DATA, name), scripts, load)
     rows = []
     for path_id, obj in scene.objects.items():
         if obj.type.name != "MonoBehaviour":
@@ -183,14 +265,23 @@ def dump_scene(name, scripts):
             continue
 
         _, game_object, enabled, _, _ = HEADER.unpack_from(raw)
-        strings, refs = scan_fields(raw, HEADER.size, scene.objects)
+        asset = scene.resolve(PPTR.unpack_from(raw, DIALOGUE_OFFSET))
+        dialogue, speaker, lines = (read_dialogue(asset.get_raw_data())
+                                    if asset else (None, None, []))
+        events = scan_calls(raw, HEADER.size)
+        for event in events:
+            event["target"] = scene.describe(event["target"])
+            if isinstance(event["argument"], tuple):
+                event["argument"] = scene.describe(event["argument"])
         rows.append({
             "scene": name,
             "path": scene.path(game_object),
             "active": bool(scene.active(game_object) and enabled),
             "position": scene.position(game_object),
-            "strings": strings,
-            "refs": [scene.describe(r) for r in refs],
+            "dialogue": dialogue,
+            "speaker": speaker,
+            "lines": lines,
+            "events": events,
         })
     return rows
 
@@ -199,10 +290,10 @@ def main():
     if not os.path.isdir(DATA):
         sys.exit(f"game data not found at {DATA}; set HRC_DATA")
 
-    scripts = script_loader()
+    scripts, load = script_loader(), asset_loader()
     rows = []
     for name in SCENES:
-        rows += dump_scene(name, scripts)
+        rows += dump_scene(name, scripts, load)
     if not rows:
         sys.exit(f"no {TARGET} found under {DATA}")
 
