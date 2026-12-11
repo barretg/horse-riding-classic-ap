@@ -15,7 +15,7 @@ namespace HorseRidingClassic.Archipelago
     {
         public const string PluginGuid = "com.barretglass.hrc.archipelago";
         public const string PluginName = "Horse Riding Classic Archipelago";
-        public const string PluginVersion = "0.1.0";
+        public const string PluginVersion = "0.2.0";
 
         internal static ManualLogSource Log;
 

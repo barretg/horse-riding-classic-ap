@@ -19,7 +19,7 @@ CSPROJ = os.path.join(PROJECT, "HorseRidingClassic.Archipelago.csproj")
 BUILD = os.path.join(ROOT, "build")
 PLUGIN_DIR = "BepInEx/plugins/HorseRidingClassic.Archipelago"
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 PAYLOAD = [
     (os.path.join(PROJECT, "bin", "Release", "HorseRidingClassic.Archipelago.dll"),

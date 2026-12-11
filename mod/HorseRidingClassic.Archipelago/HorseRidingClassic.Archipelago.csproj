@@ -9,7 +9,7 @@
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
     <DebugType>portable</DebugType>
     <Deterministic>true</Deterministic>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <!-- Referencing Unity 6 assemblies from net472 is fine at IL level but the
          SDK cannot prove it, so silence the framework-mismatch noise. -->
     <NoWarn>$(NoWarn);MSB3277;CS1701;CS1702</NoWarn>
@@ -20,7 +20,7 @@
        dotnet build -p:GameDir="C:\Path\To\Horse Riding Classic" -->
   <PropertyGroup>
     <GameDir Condition="'$(GameDir)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">F:\SteamLibrary\steamapps\common\Horse Riding Classic</GameDir>
-    <GameDir Condition="'$(GameDir)' == ''">/mnt/win/f/SteamLibrary/steamapps/common/Horse Riding Classic</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">/games/SteamLibrary/steamapps/common/Horse Riding Classic</GameDir>
     <ManagedDir>$(GameDir)/Horse Riding Classic_Data/Managed</ManagedDir>
   </PropertyGroup>
 
